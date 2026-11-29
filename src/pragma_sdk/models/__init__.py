@@ -2,6 +2,7 @@
 
 from pragma_sdk.models.api import (
     ApiKey,
+    Blocker,
     CreatedApiKey,
     LifecycleEventFrame,
     Organization,
@@ -76,6 +77,7 @@ __all__ = [
     "SETTLED_VERSION_STATUSES",
     "AdmissionFailureCategory",
     "ApiKey",
+    "Blocker",
     "ChildrenPending",
     "Config",
     "CreateProjectRequest",

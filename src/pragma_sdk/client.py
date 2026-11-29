@@ -784,23 +784,27 @@ class PragmaClient(BaseClient):
         response = self.request("GET", "/providers/installed")
         return [ProviderInstallation.model_validate(item) for item in response]
 
-    def uninstall_provider(self, provider_name: str, *, cascade: bool = False) -> None:
-        """Uninstall an installed provider.
+    def uninstall_provider(self, provider_name: str) -> None:
+        """Queue an uninstall of an installed provider.
+
+        The uninstall deletes every resource of the provider: the provider
+        tears each one down, and once every one is deleted the provider is
+        stopped and the installation removed. While it waits, the
+        installation is ``deleting`` and its ``blockers`` in
+        ``list_installations`` name the resources it waits for. Uninstalling
+        an installation already ``deleting`` changes nothing, except that one
+        whose provider could not start to tear down its resources is started
+        again.
 
         Args:
             provider_name: Namespaced provider name ('org/name').
-            cascade: If True, delete all resources managed by this provider.
 
         Raises:
-            httpx.HTTPStatusError: If uninstall fails.
+            httpx.HTTPStatusError: If uninstall fails, such as a 409 when an
+                installed provider embeds this one.
         """  # noqa: DOC502
         path = validate_provider_name(provider_name)
-        params = {}
-
-        if cascade:
-            params["cascade"] = "true"
-
-        self.request("DELETE", f"/providers/installed/{path}", params=params)
+        self.request("DELETE", f"/providers/installed/{path}")
 
     def upgrade_provider(self, provider_name: str, target_version: str | None = None) -> ProviderInstallation:
         """Upgrade an installed provider.
@@ -1559,23 +1563,27 @@ class AsyncPragmaClient(BaseClient):
         response = await self.request("GET", "/providers/installed")
         return [ProviderInstallation.model_validate(item) for item in response]
 
-    async def uninstall_provider(self, provider_name: str, *, cascade: bool = False) -> None:
-        """Uninstall an installed provider.
+    async def uninstall_provider(self, provider_name: str) -> None:
+        """Queue an uninstall of an installed provider.
+
+        The uninstall deletes every resource of the provider: the provider
+        tears each one down, and once every one is deleted the provider is
+        stopped and the installation removed. While it waits, the
+        installation is ``deleting`` and its ``blockers`` in
+        ``list_installations`` name the resources it waits for. Uninstalling
+        an installation already ``deleting`` changes nothing, except that one
+        whose provider could not start to tear down its resources is started
+        again.
 
         Args:
             provider_name: Namespaced provider name ('org/name').
-            cascade: If True, delete all resources managed by this provider.
 
         Raises:
-            httpx.HTTPStatusError: If uninstall fails.
+            httpx.HTTPStatusError: If uninstall fails, such as a 409 when an
+                installed provider embeds this one.
         """  # noqa: DOC502
         path = validate_provider_name(provider_name)
-        params = {}
-
-        if cascade:
-            params["cascade"] = "true"
-
-        await self.request("DELETE", f"/providers/installed/{path}", params=params)
+        await self.request("DELETE", f"/providers/installed/{path}")
 
     async def upgrade_provider(self, provider_name: str, target_version: str | None = None) -> ProviderInstallation:
         """Upgrade an installed provider.
