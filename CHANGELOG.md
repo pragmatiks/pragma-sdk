@@ -1,3 +1,9 @@
+## v35.0.0 (2026-11-29)
+
+### Refactor
+
+- remove the unused ProviderDeleteResult model (PRA-824)
+
 ## v34.0.0 (2026-11-26)
 
 ### BREAKING CHANGE
