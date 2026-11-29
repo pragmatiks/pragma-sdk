@@ -1,3 +1,13 @@
+## v36.0.0 (2026-11-29)
+
+### BREAKING CHANGE
+
+- uninstall_provider drops the cascade argument.
+
+### Feat
+
+- uninstall a provider without a cascade flag and report its blockers
+
 ## v35.1.0 (2026-11-29)
 
 ### Feat
