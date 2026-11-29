@@ -1,3 +1,10 @@
+## v35.0.1 (2026-11-29)
+
+### Refactor
+
+- name the identity validator and httpx client for what they hold (PRA-1061)
+- drop habitual leading underscores (PRA-1061)
+
 ## v35.0.0 (2026-11-29)
 
 ### Refactor
