@@ -2355,6 +2355,9 @@ class ProjectResources:
     ) -> TeardownResponse:
         """Deactivate a resource in this project and everything it owns, triggering provider teardown.
 
+        A deactivation of a resource already deactivating retries the
+        resources under it whose teardown failed.
+
         Args:
             provider: Provider that manages the resource.
             resource: Resource type name.
@@ -2380,8 +2383,15 @@ class ProjectResources:
         name: str,
         *,
         dry_run: bool = False,
+        force: bool = False,
     ) -> TeardownResponse:
         """Delete a resource in this project and everything it owns, tearing down what is provisioned.
+
+        A delete of a resource already deleting retries the resources under
+        it whose teardown failed. ``force`` abandons a resource whose teardown
+        failed instead: its row is marked deleted without tearing it down, its
+        external object is left running, and it is listed by
+        :meth:`list_abandoned_resources`.
 
         Args:
             provider: Provider that manages the resource.
@@ -2389,17 +2399,45 @@ class ProjectResources:
             name: Resource instance name.
             dry_run: Preview the deletion and its impact without changing
                 anything.
+            force: Abandon the resource instead of tearing it down; allowed
+                only on a resource whose teardown failed.
 
         Returns:
             The resource as the deletion left it, or its untouched state on a
             dry run, with the resources the deletion reaches.
 
         Raises:
-            httpx.HTTPStatusError: If resource not found or deletion fails.
+            httpx.HTTPStatusError: If resource not found or deletion fails, or
+                with 409 when ``force`` is refused because the resource's
+                teardown did not fail or a resource it owns failed to tear
+                down.
         """  # noqa: DOC502
-        params = {"provider": provider, "resource": resource, "name": name, "dry_run": dry_run}
+        params = {"provider": provider, "resource": resource, "name": name, "dry_run": dry_run, "force": force}
         response = self.client.request("DELETE", build_scoped_path(self._project_id, "by-name"), params=params)
         return TeardownResponse.model_validate(response)
+
+    def list_abandoned_resources(self, *, reveal: bool = False) -> list[dict[str, Any]]:
+        """List the resources abandoned in this project, newest first.
+
+        Each abandonment is its own entry, so a resource abandoned, applied
+        again and abandoned again appears twice. An entry keeps the config and
+        outputs the resource had when it was abandoned, since its external
+        object is still running, and names the resource that owned it then.
+
+        Args:
+            reveal: Include secret values in the response.
+
+        Returns:
+            Abandoned resources as raw dicts.
+
+        Raises:
+            httpx.HTTPStatusError: If the project is not found or the request fails.
+        """  # noqa: DOC502
+        params: dict[str, Any] = {}
+        if reveal:
+            params["reveal"] = "true"
+
+        return self.client.request("GET", build_scoped_path(self._project_id, "abandoned"), params=params)
 
     def wait_ready(
         self,
@@ -2913,6 +2951,9 @@ class AsyncProjectResources:
     ) -> TeardownResponse:
         """Deactivate a resource in this project and everything it owns, triggering provider teardown.
 
+        A deactivation of a resource already deactivating retries the
+        resources under it whose teardown failed.
+
         Args:
             provider: Provider that manages the resource.
             resource: Resource type name.
@@ -2938,8 +2979,15 @@ class AsyncProjectResources:
         name: str,
         *,
         dry_run: bool = False,
+        force: bool = False,
     ) -> TeardownResponse:
         """Delete a resource in this project and everything it owns, tearing down what is provisioned.
+
+        A delete of a resource already deleting retries the resources under
+        it whose teardown failed. ``force`` abandons a resource whose teardown
+        failed instead: its row is marked deleted without tearing it down, its
+        external object is left running, and it is listed by
+        :meth:`list_abandoned_resources`.
 
         Args:
             provider: Provider that manages the resource.
@@ -2947,17 +2995,45 @@ class AsyncProjectResources:
             name: Resource instance name.
             dry_run: Preview the deletion and its impact without changing
                 anything.
+            force: Abandon the resource instead of tearing it down; allowed
+                only on a resource whose teardown failed.
 
         Returns:
             The resource as the deletion left it, or its untouched state on a
             dry run, with the resources the deletion reaches.
 
         Raises:
-            httpx.HTTPStatusError: If resource not found or deletion fails.
+            httpx.HTTPStatusError: If resource not found or deletion fails, or
+                with 409 when ``force`` is refused because the resource's
+                teardown did not fail or a resource it owns failed to tear
+                down.
         """  # noqa: DOC502
-        params = {"provider": provider, "resource": resource, "name": name, "dry_run": dry_run}
+        params = {"provider": provider, "resource": resource, "name": name, "dry_run": dry_run, "force": force}
         response = await self.client.request("DELETE", build_scoped_path(self._project_id, "by-name"), params=params)
         return TeardownResponse.model_validate(response)
+
+    async def list_abandoned_resources(self, *, reveal: bool = False) -> list[dict[str, Any]]:
+        """List the resources abandoned in this project, newest first.
+
+        Each abandonment is its own entry, so a resource abandoned, applied
+        again and abandoned again appears twice. An entry keeps the config and
+        outputs the resource had when it was abandoned, since its external
+        object is still running, and names the resource that owned it then.
+
+        Args:
+            reveal: Include secret values in the response.
+
+        Returns:
+            Abandoned resources as raw dicts.
+
+        Raises:
+            httpx.HTTPStatusError: If the project is not found or the request fails.
+        """  # noqa: DOC502
+        params: dict[str, Any] = {}
+        if reveal:
+            params["reveal"] = "true"
+
+        return await self.client.request("GET", build_scoped_path(self._project_id, "abandoned"), params=params)
 
     async def wait_ready(
         self,
