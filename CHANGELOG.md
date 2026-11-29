@@ -1,3 +1,9 @@
+## v35.1.0 (2026-11-29)
+
+### Feat
+
+- add force delete and list abandoned resources to the project clients
+
 ## v35.0.1 (2026-11-29)
 
 ### Refactor
