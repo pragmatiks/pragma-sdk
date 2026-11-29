@@ -28,7 +28,7 @@ class InvalidResourceIdentityError(ValueError):
     """Raised when a resource identity is malformed or contains illegal characters."""
 
 
-def _validate_segment(value: str, field: str) -> str:
+def validate_segment(value: str, field: str) -> str:
     """Validate a single identity segment.
 
     Args:
@@ -83,7 +83,7 @@ class ResourceIdentity(BaseModel):
 
     @field_validator("project_id", "provider", "resource", "name")
     @classmethod
-    def _check_segments(cls, value: str, info: Any) -> str:
+    def check_segments(cls, value: str, info: Any) -> str:
         """Reject empty, reserved-separator, and control-character segments.
 
         Args:
@@ -93,17 +93,17 @@ class ResourceIdentity(BaseModel):
         Returns:
             The validated segment.
         """
-        return _validate_segment(value, info.field_name)
+        return validate_segment(value, info.field_name)
 
     @model_validator(mode="after")
-    def _normalize(self) -> ResourceIdentity:
+    def normalize(self) -> ResourceIdentity:
         """Re-validate every segment after construction.
 
         Returns:
             The validated :class:`ResourceIdentity` instance.
         """
         for field in _ALLOWED_SEGMENT_NAMES:
-            _validate_segment(getattr(self, field), field)
+            validate_segment(getattr(self, field), field)
         return self
 
     @property

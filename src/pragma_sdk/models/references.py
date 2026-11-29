@@ -15,7 +15,7 @@ from pydantic import Field as PydanticField
 
 from pragma_sdk.exceptions import UnresolvedReferenceError
 from pragma_sdk.models.file import FileReference
-from pragma_sdk.models.identity import ResourceIdentity, _validate_segment
+from pragma_sdk.models.identity import ResourceIdentity, validate_segment
 from pragma_sdk.protocol.references import DEPENDENCY_MARKER_KEY
 
 
@@ -39,8 +39,8 @@ class _ResourceIdentityFields(BaseModel):
 
     @field_validator("project_id", "provider", "resource", "name")
     @classmethod
-    def _check_segments(cls, value: str, info: Any) -> str:
-        return _validate_segment(value, info.field_name)
+    def check_segments(cls, value: str, info: Any) -> str:
+        return validate_segment(value, info.field_name)
 
     @property
     def identity(self) -> ResourceIdentity:
@@ -169,7 +169,7 @@ type FileField = FileReference | FieldReference
 
 The Pragmatiks runtime substitutes ``pragma://files/<name>`` strings with signed
 HTTPS URLs before validation. Pydantic coerces those strings into a ``FileReference``
-via :meth:`FileReference._accept_url_string`, so providers can declare
+via :meth:`FileReference.accept_url_string`, so providers can declare
 ``my_input: FileField`` and consume the file through ``fetch`` / ``stream`` /
 ``save`` without writing raw httpx code.
 """

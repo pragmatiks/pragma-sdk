@@ -64,7 +64,7 @@ from pragma_sdk.models import (
     UploadOutcome,
     UserInfo,
 )
-from pragma_sdk.models.identity import _validate_segment
+from pragma_sdk.models.identity import validate_segment
 from pragma_sdk.models.project import (
     CreateProjectRequest,
     DeleteProjectRequest,
@@ -90,7 +90,7 @@ LOG_FOLLOW_READ_TIMEOUT_SECONDS = 60.0
 """Seconds a followed log stream may stay silent; the API writes a keep-alive well within it."""
 
 
-def _validate_provider_name(provider_name: str) -> str:
+def validate_provider_name(provider_name: str) -> str:
     """Validate and return a namespaced provider name for URL construction.
 
     Args:
@@ -113,7 +113,7 @@ def _validate_provider_name(provider_name: str) -> str:
     return provider_name
 
 
-def _raise_project_has_resources(error: httpx.HTTPStatusError) -> None:
+def raise_project_has_resources(error: httpx.HTTPStatusError) -> None:
     """Translate a project-has-resources 409 into a typed SDK exception.
 
     Inspects ``error.response`` for the structured body the API emits
@@ -203,7 +203,7 @@ class BaseClient:
         else:
             resolved_token = auth_token if isinstance(auth_token, str) else None
 
-        self._auth = BearerAuth(resolved_token) if resolved_token else None
+        self.auth = BearerAuth(resolved_token) if resolved_token else None
 
     @property
     def auth_token(self) -> str | None:
@@ -212,7 +212,7 @@ class BaseClient:
         Returns:
             The token, or None when the client holds no credentials.
         """
-        return self._auth.token if self._auth else None
+        return self.auth.token if self.auth else None
 
 
 class PragmaClient(BaseClient):
@@ -251,7 +251,7 @@ class PragmaClient(BaseClient):
             ValueError: If require_auth is True and no token is found.
         """  # noqa: DOC502
         super().__init__(base_url, timeout, auth_token, context, require_auth)
-        self._client = httpx.Client(base_url=self.base_url, timeout=self.timeout, auth=self._auth)
+        self.client = httpx.Client(base_url=self.base_url, timeout=self.timeout, auth=self.auth)
         self.upload_transport = upload_transport or httpx.HTTPTransport()
 
     def __enter__(self):
@@ -269,11 +269,11 @@ class PragmaClient(BaseClient):
     def close(self):
         """Close the API client and the upload transport, the transport even when closing the client fails."""
         try:
-            self._client.close()
+            self.client.close()
         finally:
             self.upload_transport.close()
 
-    def _request(
+    def request(
         self,
         method: str,
         path: str,
@@ -289,7 +289,7 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the API returns an error response.
         """  # noqa: DOC502
-        response = self._client.request(
+        response = self.client.request(
             method=method,
             url=path,
             params=params,
@@ -311,7 +311,7 @@ class PragmaClient(BaseClient):
             True if API returns healthy status, False otherwise.
         """
         try:
-            response = self._request("GET", "/health")
+            response = self.request("GET", "/health")
             return response.get("status") == "ok"
         except httpx.HTTPError:
             return False
@@ -322,7 +322,7 @@ class PragmaClient(BaseClient):
         Returns:
             UserInfo with user ID, email, organization ID and name.
         """
-        response = self._request("GET", "/auth/me")
+        response = self.request("GET", "/auth/me")
         return UserInfo.model_validate(response)
 
     def project(self, project_id: str) -> ProjectResources:
@@ -354,7 +354,7 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the request fails.
         """  # noqa: DOC502
-        response = self._request("GET", "/projects")
+        response = self.request("GET", "/projects")
         return [Project.model_validate(item) for item in response]
 
     def get_project(self, project_id: str) -> Project:
@@ -369,7 +369,7 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the project is not found or the request fails.
         """  # noqa: DOC502
-        response = self._request("GET", f"/projects/{quote(project_id, safe='')}")
+        response = self.request("GET", f"/projects/{quote(project_id, safe='')}")
         return Project.model_validate(response)
 
     def create_project(self, request: CreateProjectRequest) -> Project:
@@ -384,7 +384,7 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If creation fails.
         """  # noqa: DOC502
-        response = self._request("POST", "/projects", json_data=request.model_dump(exclude_none=True))
+        response = self.request("POST", "/projects", json_data=request.model_dump(exclude_none=True))
         return Project.model_validate(response)
 
     def update_project(self, project_id: str, request: UpdateProjectRequest) -> Project:
@@ -400,7 +400,7 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the project is not found or the update fails.
         """  # noqa: DOC502
-        response = self._request(
+        response = self.request(
             "PATCH",
             f"/projects/{quote(project_id, safe='')}",
             json_data=request.model_dump(exclude_none=True),
@@ -432,14 +432,14 @@ class PragmaClient(BaseClient):
                 fails.
         """  # noqa: DOC502
         try:
-            self._request(
+            self.request(
                 "DELETE",
                 f"/projects/{quote(project_id, safe='')}",
                 json_data=request.model_dump(),
             )
         except httpx.HTTPStatusError as error:
             if error.response.status_code == 409:
-                _raise_project_has_resources(error)
+                raise_project_has_resources(error)
             raise
 
     def list_resource_schemas(self, provider: str | None = None) -> list[ResourceSchema]:
@@ -457,7 +457,7 @@ class PragmaClient(BaseClient):
         params = {}
         if provider:
             params["provider"] = provider
-        response = self._request("GET", "/resources/schemas", params=params)
+        response = self.request("GET", "/resources/schemas", params=params)
         return [ResourceSchema.model_validate(item) for item in response]
 
     def list_providers(
@@ -494,7 +494,7 @@ class PragmaClient(BaseClient):
         if tags is not None:
             params["tags"] = tags
 
-        response = self._request("GET", "/providers", params=params)
+        response = self.request("GET", "/providers", params=params)
         return PaginatedResponse[Provider].model_validate(response)
 
     def get_provider(self, provider_name: str) -> Provider:
@@ -509,8 +509,8 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If provider not found or request fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = self._request("GET", f"/providers/{path}")
+        path = validate_provider_name(provider_name)
+        response = self.request("GET", f"/providers/{path}")
         return Provider.model_validate(response)
 
     def list_provider_versions(self, provider_name: str) -> list[ProviderVersion]:
@@ -525,8 +525,8 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If provider not found or request fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = self._request("GET", f"/providers/{path}/versions")
+        path = validate_provider_name(provider_name)
+        response = self.request("GET", f"/providers/{path}/versions")
         return [ProviderVersion.model_validate(item) for item in response]
 
     def get_provider_version(self, provider_name: str, version: str) -> ProviderVersion:
@@ -548,8 +548,8 @@ class PragmaClient(BaseClient):
             httpx.HTTPStatusError: If the version is not found or visible, or
                 the request fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = self._request("GET", f"/providers/{path}/versions/{quote(version, safe='')}")
+        path = validate_provider_name(provider_name)
+        response = self.request("GET", f"/providers/{path}/versions/{quote(version, safe='')}")
         return ProviderVersion.model_validate(response)
 
     def update_provider(self, provider_name: str, metadata: dict[str, Any]) -> Provider:
@@ -565,8 +565,8 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If provider not found or update fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = self._request("PATCH", f"/providers/{path}", json_data=metadata)
+        path = validate_provider_name(provider_name)
+        response = self.request("PATCH", f"/providers/{path}", json_data=metadata)
         return Provider.model_validate(response)
 
     def delete_provider(self, provider_name: str) -> None:
@@ -578,8 +578,8 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If provider not found or deletion fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        self._request("DELETE", f"/providers/{path}")
+        path = validate_provider_name(provider_name)
+        self.request("DELETE", f"/providers/{path}")
 
     def declare_provider_version(self, declaration: ProviderVersionDeclaration) -> DeclaredProviderVersion:
         """Declare a provider version before uploading its wheel.
@@ -614,7 +614,7 @@ class PragmaClient(BaseClient):
                 send; the error shows the address as
                 :class:`~pragma_sdk.models.UploadAddress` describes.
         """  # noqa: DOC502
-        response = self._request("POST", "/providers/publish", json_data=declaration.model_dump(mode="json"))
+        response = self.request("POST", "/providers/publish", json_data=declaration.model_dump(mode="json"))
         return DeclaredProviderVersion.model_validate(response)
 
     def upload_provider_wheel(self, wheel_upload: UploadAddress, wheel_path: Path | str) -> UploadOutcome:
@@ -753,7 +753,7 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If installation fails.
         """  # noqa: DOC502
-        _validate_provider_name(provider_name)
+        validate_provider_name(provider_name)
         data: dict = {"provider_name": provider_name}
 
         if version is not None:
@@ -762,7 +762,7 @@ class PragmaClient(BaseClient):
         if config is not None:
             data["config"] = config
 
-        response = self._request("POST", "/providers/install", json_data=data)
+        response = self.request("POST", "/providers/install", json_data=data)
         return ProviderInstallation.model_validate(response)
 
     def list_installations(self) -> list[ProviderInstallation]:
@@ -774,7 +774,7 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the request fails.
         """  # noqa: DOC502
-        response = self._request("GET", "/providers/installed")
+        response = self.request("GET", "/providers/installed")
         return [ProviderInstallation.model_validate(item) for item in response]
 
     def uninstall_provider(self, provider_name: str, *, cascade: bool = False) -> None:
@@ -787,13 +787,13 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If uninstall fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
+        path = validate_provider_name(provider_name)
         params = {}
 
         if cascade:
             params["cascade"] = "true"
 
-        self._request("DELETE", f"/providers/installed/{path}", params=params)
+        self.request("DELETE", f"/providers/installed/{path}", params=params)
 
     def upgrade_provider(self, provider_name: str, target_version: str | None = None) -> ProviderInstallation:
         """Upgrade an installed provider.
@@ -808,13 +808,13 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If upgrade fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
+        path = validate_provider_name(provider_name)
         data: dict = {}
 
         if target_version is not None:
             data["version"] = target_version
 
-        response = self._request("POST", f"/providers/installed/{path}/upgrade", json_data=data)
+        response = self.request("POST", f"/providers/installed/{path}/upgrade", json_data=data)
         return ProviderInstallation.model_validate(response)
 
     def downgrade_provider(self, provider_name: str, target_version: str) -> ProviderInstallation:
@@ -834,10 +834,10 @@ class PragmaClient(BaseClient):
         if not target_version.strip():
             raise ValueError("target_version must be a non-empty version string")
 
-        path = _validate_provider_name(provider_name)
+        path = validate_provider_name(provider_name)
         data: dict = {"target_version": target_version}
 
-        response = self._request("POST", f"/providers/installed/{path}/downgrade", json_data=data)
+        response = self.request("POST", f"/providers/installed/{path}/downgrade", json_data=data)
         return ProviderInstallation.model_validate(response)
 
     def list_provider_history(self, provider_name: str) -> list[ProviderInstallationEvent]:
@@ -854,8 +854,8 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the request fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = self._request("GET", f"/providers/installed/{path}/history")
+        path = validate_provider_name(provider_name)
+        response = self.request("GET", f"/providers/installed/{path}/history")
         return [ProviderInstallationEvent.model_validate(item) for item in response]
 
     def get_current_organization(self) -> Organization:
@@ -869,7 +869,7 @@ class PragmaClient(BaseClient):
             httpx.HTTPStatusError: If the caller is unauthenticated or the
                 request fails.
         """  # noqa: DOC502
-        response = self._request("GET", "/organizations/me")
+        response = self.request("GET", "/organizations/me")
         return Organization.model_validate(response)
 
     def get_current_organization_status(self) -> OrganizationBootstrapStatus:
@@ -884,7 +884,7 @@ class PragmaClient(BaseClient):
             httpx.HTTPStatusError: If the caller is unauthenticated or the
                 request fails.
         """  # noqa: DOC502
-        response = self._request("GET", "/organizations/me/status")
+        response = self.request("GET", "/organizations/me/status")
         return OrganizationBootstrapStatus.model_validate(response)
 
     def list_organization_members(self) -> list[OrganizationMember]:
@@ -900,7 +900,7 @@ class PragmaClient(BaseClient):
                 details are temporarily unavailable (try again later), or
                 any other failed request.
         """  # noqa: DOC502
-        response = self._request("GET", "/organizations/me/members")
+        response = self.request("GET", "/organizations/me/members")
         return [OrganizationMember.model_validate(item) for item in response]
 
     def update_organization_member_role(self, user_id: str, role: MemberRole) -> OrganizationMember:
@@ -922,7 +922,7 @@ class PragmaClient(BaseClient):
                 organization without an admin, 503 when membership details
                 are temporarily unavailable, or any other failed request.
         """  # noqa: DOC502
-        response = self._request(
+        response = self.request(
             "PATCH",
             f"/organizations/me/members/{quote(user_id, safe='')}",
             json_data={"role": role.value},
@@ -945,7 +945,7 @@ class PragmaClient(BaseClient):
                 organization without an admin, 503 when membership details
                 are temporarily unavailable, or any other failed request.
         """  # noqa: DOC502
-        self._request("DELETE", f"/organizations/me/members/{quote(user_id, safe='')}")
+        self.request("DELETE", f"/organizations/me/members/{quote(user_id, safe='')}")
 
     def create_api_key(self, name: str) -> CreatedApiKey:
         """Create an API key for the caller's organization.
@@ -966,7 +966,7 @@ class PragmaClient(BaseClient):
                 an admin, 409 when the organization already has, or once
                 had, a key with this name, or any other failed request.
         """  # noqa: DOC502
-        response = self._request("POST", "/api-keys", json_data={"name": name})
+        response = self.request("POST", "/api-keys", json_data={"name": name})
         return CreatedApiKey.model_validate(response)
 
     def list_api_keys(self) -> list[ApiKey]:
@@ -981,7 +981,7 @@ class PragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the request fails.
         """  # noqa: DOC502
-        response = self._request("GET", "/api-keys")
+        response = self.request("GET", "/api-keys")
         return [ApiKey.model_validate(item) for item in response]
 
     def revoke_api_key(self, api_key_id: str) -> None:
@@ -998,7 +998,7 @@ class PragmaClient(BaseClient):
                 an admin, 404 when no such key belongs to the organization,
                 or any other failed request.
         """  # noqa: DOC502
-        self._request("DELETE", f"/api-keys/{quote(api_key_id, safe='')}")
+        self.request("DELETE", f"/api-keys/{quote(api_key_id, safe='')}")
 
     def delete_account(self) -> None:
         """Delete the signed-in user's Pragmatiks account and every membership it holds.
@@ -1012,7 +1012,7 @@ class PragmaClient(BaseClient):
                 503 when membership details are temporarily unavailable, or
                 any other failed request.
         """  # noqa: DOC502
-        self._request("DELETE", "/accounts/me")
+        self.request("DELETE", "/accounts/me")
 
 
 class AsyncPragmaClient(BaseClient):
@@ -1052,7 +1052,7 @@ class AsyncPragmaClient(BaseClient):
             ValueError: If require_auth is True and no token is found.
         """  # noqa: DOC502
         super().__init__(base_url, timeout, auth_token, context, require_auth)
-        self._client = httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout, auth=self._auth)
+        self.client = httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout, auth=self.auth)
         self.upload_transport = upload_transport or httpx.AsyncHTTPTransport()
 
     async def __aenter__(self):
@@ -1076,11 +1076,11 @@ class AsyncPragmaClient(BaseClient):
     async def close(self):
         """Close the API client and the upload transport, the transport even when closing the client fails."""
         try:
-            await self._client.aclose()
+            await self.client.aclose()
         finally:
             await self.upload_transport.aclose()
 
-    async def _request(
+    async def request(
         self,
         method: str,
         path: str,
@@ -1096,7 +1096,7 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the API returns an error response.
         """  # noqa: DOC502
-        response = await self._client.request(
+        response = await self.client.request(
             method=method,
             url=path,
             params=params,
@@ -1118,7 +1118,7 @@ class AsyncPragmaClient(BaseClient):
             True if API returns healthy status, False otherwise.
         """
         try:
-            response = await self._request("GET", "/health")
+            response = await self.request("GET", "/health")
             return response.get("status") == "ok"
         except httpx.HTTPError:
             return False
@@ -1129,7 +1129,7 @@ class AsyncPragmaClient(BaseClient):
         Returns:
             UserInfo with user ID, email, organization ID and name.
         """
-        response = await self._request("GET", "/auth/me")
+        response = await self.request("GET", "/auth/me")
         return UserInfo.model_validate(response)
 
     def project(self, project_id: str) -> AsyncProjectResources:
@@ -1157,7 +1157,7 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the request fails.
         """  # noqa: DOC502
-        response = await self._request("GET", "/projects")
+        response = await self.request("GET", "/projects")
         return [Project.model_validate(item) for item in response]
 
     async def get_project(self, project_id: str) -> Project:
@@ -1172,7 +1172,7 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the project is not found or the request fails.
         """  # noqa: DOC502
-        response = await self._request("GET", f"/projects/{quote(project_id, safe='')}")
+        response = await self.request("GET", f"/projects/{quote(project_id, safe='')}")
         return Project.model_validate(response)
 
     async def create_project(self, request: CreateProjectRequest) -> Project:
@@ -1187,7 +1187,7 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If creation fails.
         """  # noqa: DOC502
-        response = await self._request("POST", "/projects", json_data=request.model_dump(exclude_none=True))
+        response = await self.request("POST", "/projects", json_data=request.model_dump(exclude_none=True))
         return Project.model_validate(response)
 
     async def update_project(self, project_id: str, request: UpdateProjectRequest) -> Project:
@@ -1203,7 +1203,7 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the project is not found or the update fails.
         """  # noqa: DOC502
-        response = await self._request(
+        response = await self.request(
             "PATCH",
             f"/projects/{quote(project_id, safe='')}",
             json_data=request.model_dump(exclude_none=True),
@@ -1235,14 +1235,14 @@ class AsyncPragmaClient(BaseClient):
                 fails.
         """  # noqa: DOC502
         try:
-            await self._request(
+            await self.request(
                 "DELETE",
                 f"/projects/{quote(project_id, safe='')}",
                 json_data=request.model_dump(),
             )
         except httpx.HTTPStatusError as error:
             if error.response.status_code == 409:
-                _raise_project_has_resources(error)
+                raise_project_has_resources(error)
             raise
 
     async def list_resource_schemas(self, provider: str | None = None) -> list[ResourceSchema]:
@@ -1260,7 +1260,7 @@ class AsyncPragmaClient(BaseClient):
         params = {}
         if provider:
             params["provider"] = provider
-        response = await self._request("GET", "/resources/schemas", params=params)
+        response = await self.request("GET", "/resources/schemas", params=params)
         return [ResourceSchema.model_validate(item) for item in response]
 
     async def list_providers(
@@ -1297,7 +1297,7 @@ class AsyncPragmaClient(BaseClient):
         if tags is not None:
             params["tags"] = tags
 
-        response = await self._request("GET", "/providers", params=params)
+        response = await self.request("GET", "/providers", params=params)
         return PaginatedResponse[Provider].model_validate(response)
 
     async def get_provider(self, provider_name: str) -> Provider:
@@ -1312,8 +1312,8 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If provider not found or request fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = await self._request("GET", f"/providers/{path}")
+        path = validate_provider_name(provider_name)
+        response = await self.request("GET", f"/providers/{path}")
         return Provider.model_validate(response)
 
     async def list_provider_versions(self, provider_name: str) -> list[ProviderVersion]:
@@ -1328,8 +1328,8 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If provider not found or request fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = await self._request("GET", f"/providers/{path}/versions")
+        path = validate_provider_name(provider_name)
+        response = await self.request("GET", f"/providers/{path}/versions")
         return [ProviderVersion.model_validate(item) for item in response]
 
     async def get_provider_version(self, provider_name: str, version: str) -> ProviderVersion:
@@ -1346,8 +1346,8 @@ class AsyncPragmaClient(BaseClient):
             httpx.HTTPStatusError: If the version is not found or visible, or
                 the request fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = await self._request("GET", f"/providers/{path}/versions/{quote(version, safe='')}")
+        path = validate_provider_name(provider_name)
+        response = await self.request("GET", f"/providers/{path}/versions/{quote(version, safe='')}")
         return ProviderVersion.model_validate(response)
 
     async def update_provider(self, provider_name: str, metadata: dict[str, Any]) -> Provider:
@@ -1363,8 +1363,8 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If provider not found or update fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = await self._request("PATCH", f"/providers/{path}", json_data=metadata)
+        path = validate_provider_name(provider_name)
+        response = await self.request("PATCH", f"/providers/{path}", json_data=metadata)
         return Provider.model_validate(response)
 
     async def delete_provider(self, provider_name: str) -> None:
@@ -1376,8 +1376,8 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If provider not found or deletion fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        await self._request("DELETE", f"/providers/{path}")
+        path = validate_provider_name(provider_name)
+        await self.request("DELETE", f"/providers/{path}")
 
     async def declare_provider_version(self, declaration: ProviderVersionDeclaration) -> DeclaredProviderVersion:
         """Async mirror of :meth:`PragmaClient.declare_provider_version`.
@@ -1402,7 +1402,7 @@ class AsyncPragmaClient(BaseClient):
                 send; the error shows the address as
                 :class:`~pragma_sdk.models.UploadAddress` describes.
         """  # noqa: DOC502
-        response = await self._request("POST", "/providers/publish", json_data=declaration.model_dump(mode="json"))
+        response = await self.request("POST", "/providers/publish", json_data=declaration.model_dump(mode="json"))
         return DeclaredProviderVersion.model_validate(response)
 
     async def upload_provider_wheel(self, wheel_upload: UploadAddress, wheel_path: Path | str) -> UploadOutcome:
@@ -1521,7 +1521,7 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If installation fails.
         """  # noqa: DOC502
-        _validate_provider_name(provider_name)
+        validate_provider_name(provider_name)
         data: dict = {"provider_name": provider_name}
 
         if version is not None:
@@ -1530,7 +1530,7 @@ class AsyncPragmaClient(BaseClient):
         if config is not None:
             data["config"] = config
 
-        response = await self._request("POST", "/providers/install", json_data=data)
+        response = await self.request("POST", "/providers/install", json_data=data)
         return ProviderInstallation.model_validate(response)
 
     async def list_installations(self) -> list[ProviderInstallation]:
@@ -1542,7 +1542,7 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the request fails.
         """  # noqa: DOC502
-        response = await self._request("GET", "/providers/installed")
+        response = await self.request("GET", "/providers/installed")
         return [ProviderInstallation.model_validate(item) for item in response]
 
     async def uninstall_provider(self, provider_name: str, *, cascade: bool = False) -> None:
@@ -1555,13 +1555,13 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If uninstall fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
+        path = validate_provider_name(provider_name)
         params = {}
 
         if cascade:
             params["cascade"] = "true"
 
-        await self._request("DELETE", f"/providers/installed/{path}", params=params)
+        await self.request("DELETE", f"/providers/installed/{path}", params=params)
 
     async def upgrade_provider(self, provider_name: str, target_version: str | None = None) -> ProviderInstallation:
         """Upgrade an installed provider.
@@ -1576,13 +1576,13 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If upgrade fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
+        path = validate_provider_name(provider_name)
         data: dict = {}
 
         if target_version is not None:
             data["version"] = target_version
 
-        response = await self._request("POST", f"/providers/installed/{path}/upgrade", json_data=data)
+        response = await self.request("POST", f"/providers/installed/{path}/upgrade", json_data=data)
         return ProviderInstallation.model_validate(response)
 
     async def downgrade_provider(self, provider_name: str, target_version: str) -> ProviderInstallation:
@@ -1602,10 +1602,10 @@ class AsyncPragmaClient(BaseClient):
         if not target_version.strip():
             raise ValueError("target_version must be a non-empty version string")
 
-        path = _validate_provider_name(provider_name)
+        path = validate_provider_name(provider_name)
         data: dict = {"target_version": target_version}
 
-        response = await self._request("POST", f"/providers/installed/{path}/downgrade", json_data=data)
+        response = await self.request("POST", f"/providers/installed/{path}/downgrade", json_data=data)
         return ProviderInstallation.model_validate(response)
 
     async def list_provider_history(self, provider_name: str) -> list[ProviderInstallationEvent]:
@@ -1622,8 +1622,8 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the request fails.
         """  # noqa: DOC502
-        path = _validate_provider_name(provider_name)
-        response = await self._request("GET", f"/providers/installed/{path}/history")
+        path = validate_provider_name(provider_name)
+        response = await self.request("GET", f"/providers/installed/{path}/history")
         return [ProviderInstallationEvent.model_validate(item) for item in response]
 
     async def get_current_organization(self) -> Organization:
@@ -1637,7 +1637,7 @@ class AsyncPragmaClient(BaseClient):
             httpx.HTTPStatusError: If the caller is unauthenticated or the
                 request fails.
         """  # noqa: DOC502
-        response = await self._request("GET", "/organizations/me")
+        response = await self.request("GET", "/organizations/me")
         return Organization.model_validate(response)
 
     async def get_current_organization_status(self) -> OrganizationBootstrapStatus:
@@ -1652,7 +1652,7 @@ class AsyncPragmaClient(BaseClient):
             httpx.HTTPStatusError: If the caller is unauthenticated or the
                 request fails.
         """  # noqa: DOC502
-        response = await self._request("GET", "/organizations/me/status")
+        response = await self.request("GET", "/organizations/me/status")
         return OrganizationBootstrapStatus.model_validate(response)
 
     async def list_organization_members(self) -> list[OrganizationMember]:
@@ -1668,7 +1668,7 @@ class AsyncPragmaClient(BaseClient):
                 details are temporarily unavailable (try again later), or
                 any other failed request.
         """  # noqa: DOC502
-        response = await self._request("GET", "/organizations/me/members")
+        response = await self.request("GET", "/organizations/me/members")
         return [OrganizationMember.model_validate(item) for item in response]
 
     async def update_organization_member_role(self, user_id: str, role: MemberRole) -> OrganizationMember:
@@ -1690,7 +1690,7 @@ class AsyncPragmaClient(BaseClient):
                 organization without an admin, 503 when membership details
                 are temporarily unavailable, or any other failed request.
         """  # noqa: DOC502
-        response = await self._request(
+        response = await self.request(
             "PATCH",
             f"/organizations/me/members/{quote(user_id, safe='')}",
             json_data={"role": role.value},
@@ -1713,7 +1713,7 @@ class AsyncPragmaClient(BaseClient):
                 organization without an admin, 503 when membership details
                 are temporarily unavailable, or any other failed request.
         """  # noqa: DOC502
-        await self._request("DELETE", f"/organizations/me/members/{quote(user_id, safe='')}")
+        await self.request("DELETE", f"/organizations/me/members/{quote(user_id, safe='')}")
 
     async def create_api_key(self, name: str) -> CreatedApiKey:
         """Create an API key for the caller's organization.
@@ -1734,7 +1734,7 @@ class AsyncPragmaClient(BaseClient):
                 an admin, 409 when the organization already has, or once
                 had, a key with this name, or any other failed request.
         """  # noqa: DOC502
-        response = await self._request("POST", "/api-keys", json_data={"name": name})
+        response = await self.request("POST", "/api-keys", json_data={"name": name})
         return CreatedApiKey.model_validate(response)
 
     async def list_api_keys(self) -> list[ApiKey]:
@@ -1749,7 +1749,7 @@ class AsyncPragmaClient(BaseClient):
         Raises:
             httpx.HTTPStatusError: If the request fails.
         """  # noqa: DOC502
-        response = await self._request("GET", "/api-keys")
+        response = await self.request("GET", "/api-keys")
         return [ApiKey.model_validate(item) for item in response]
 
     async def revoke_api_key(self, api_key_id: str) -> None:
@@ -1766,7 +1766,7 @@ class AsyncPragmaClient(BaseClient):
                 an admin, 404 when no such key belongs to the organization,
                 or any other failed request.
         """  # noqa: DOC502
-        await self._request("DELETE", f"/api-keys/{quote(api_key_id, safe='')}")
+        await self.request("DELETE", f"/api-keys/{quote(api_key_id, safe='')}")
 
     async def delete_account(self) -> None:
         """Delete the signed-in user's Pragmatiks account and every membership it holds.
@@ -1780,7 +1780,7 @@ class AsyncPragmaClient(BaseClient):
                 503 when membership details are temporarily unavailable, or
                 any other failed request.
         """  # noqa: DOC502
-        await self._request("DELETE", "/accounts/me")
+        await self.request("DELETE", "/accounts/me")
 
     async def stream_lifecycle_events(self, *, timeout: float | None = None) -> AsyncGenerator[LifecycleEventFrame]:
         """Stream resource lifecycle transitions as they happen.
@@ -1812,7 +1812,7 @@ class AsyncPragmaClient(BaseClient):
         loop = asyncio.get_running_loop()
         deadline = compute_deadline(timeout, loop.time())
 
-        async with self._client.stream(
+        async with self.client.stream(
             "GET",
             "/events/stream",
             timeout=httpx.Timeout(self.timeout, read=LIFECYCLE_STREAM_READ_TIMEOUT_SECONDS),
@@ -1979,8 +1979,8 @@ class ProjectResources:
             InvalidResourceIdentityError: If ``project_id`` is empty, contains
                 the reserved ``::`` separator, or has control characters.
         """  # noqa: DOC502
-        _validate_segment(project_id, "project_id")
-        self._client = client
+        validate_segment(project_id, "project_id")
+        self.client = client
         self._project_id = project_id
 
     @property
@@ -2016,7 +2016,7 @@ class ProjectResources:
                 an ``http`` or ``https`` URL with a host, or carries a header
                 httpx cannot send.
         """  # noqa: DOC502
-        response = self._client._request(
+        response = self.client.request(
             "POST",
             build_file_upload_path(self._project_id, name),
             json_data=declaration.model_dump(mode="json"),
@@ -2036,7 +2036,7 @@ class ProjectResources:
             httpx.HTTPStatusError: 404 when no upload of the file is
                 recorded, or any other failed request.
         """  # noqa: DOC502
-        response = self._client._request("GET", build_file_upload_path(self._project_id, name))
+        response = self.client.request("GET", build_file_upload_path(self._project_id, name))
         return FileUploadProgress.model_validate(response)
 
     def upload_file(self, name: str, source: bytes | Path | BinaryIO, content_type: str) -> FileMetadata:
@@ -2096,7 +2096,7 @@ class ProjectResources:
 
             if declared.upload is not None:
                 send_file_upload(
-                    self._client.upload_transport, declared.upload, upload_source, name, declared.operation_id
+                    self.client.upload_transport, declared.upload, upload_source, name, declared.operation_id
                 )
 
         return wait_file_stored(lambda: self.get_file_upload(name), name, declared.operation_id)
@@ -2139,7 +2139,7 @@ class ProjectResources:
         if reveal:
             params["reveal"] = "true"
 
-        response = self._client._request("GET", build_scoped_path(self._project_id), params=params)
+        response = self.client.request("GET", build_scoped_path(self._project_id), params=params)
         if model is not None:
             return [model.model_validate(item) for item in response]
         return response
@@ -2172,7 +2172,7 @@ class ProjectResources:
         if reveal:
             params["reveal"] = "true"
 
-        response = self._client._request("GET", build_scoped_path(self._project_id, "by-name"), params=params)
+        response = self.client.request("GET", build_scoped_path(self._project_id, "by-name"), params=params)
         if model is not None:
             return model.model_validate(response)
         return response
@@ -2197,7 +2197,7 @@ class ProjectResources:
             httpx.HTTPStatusError: If the project is not found or the request fails.
         """  # noqa: DOC502
         params = {"provider": provider, "resource": resource, "name": name}
-        response = self._client._request("GET", build_scoped_path(self._project_id, "history"), params=params)
+        response = self.client.request("GET", build_scoped_path(self._project_id, "history"), params=params)
         return [ResourceHistoryEvent.model_validate(item) for item in response]
 
     def get_resource_vitals(self, provider: str, resource: str, name: str) -> Vitals:
@@ -2219,7 +2219,7 @@ class ProjectResources:
                 the provider cannot report its vitals, or the request fails.
         """  # noqa: DOC502
         params = {"provider": provider, "resource": resource, "name": name}
-        response = self._client._request("GET", build_scoped_path(self._project_id, "vitals"), params=params)
+        response = self.client.request("GET", build_scoped_path(self._project_id, "vitals"), params=params)
         return Vitals.model_validate(response)
 
     def logs(
@@ -2243,7 +2243,7 @@ class ProjectResources:
                 the provider cannot report its logs, or the request fails.
         """  # noqa: DOC502
         params = build_log_query(provider, resource, name, since, tail)
-        response = self._client._request("GET", build_scoped_path(self._project_id, "logs"), params=params)
+        response = self.client.request("GET", build_scoped_path(self._project_id, "logs"), params=params)
         return [LogEntry.model_validate(item) for item in response]
 
     def follow_logs(
@@ -2277,11 +2277,9 @@ class ProjectResources:
             LogFollowInterruptedError: If the connection breaks, goes silent
                 past the API's keep-alive interval, or closes without a terminal event.
         """  # noqa: DOC502
-        request = build_log_follow_request(
-            self._project_id, provider, resource, name, since, tail, self._client.timeout
-        )
+        request = build_log_follow_request(self._project_id, provider, resource, name, since, tail, self.client.timeout)
 
-        with self._client._client.stream(**request) as response:
+        with self.client.client.stream(**request) as response:
             if response.is_error:
                 response.read()
                 response.raise_for_status()
@@ -2323,7 +2321,7 @@ class ProjectResources:
         if reveal:
             params["reveal"] = "true"
 
-        response = self._client._request(
+        response = self.client.request(
             "POST",
             build_scoped_path(self._project_id, "apply"),
             json_data=resource.model_dump(),
@@ -2358,7 +2356,7 @@ class ProjectResources:
             httpx.HTTPStatusError: If resource not found or deactivation fails.
         """  # noqa: DOC502
         params = {"provider": provider, "resource": resource, "name": name, "dry_run": dry_run}
-        response = self._client._request("POST", build_scoped_path(self._project_id, "deactivate"), params=params)
+        response = self.client.request("POST", build_scoped_path(self._project_id, "deactivate"), params=params)
         return TeardownResponse.model_validate(response)
 
     def delete_resource(
@@ -2386,7 +2384,7 @@ class ProjectResources:
             httpx.HTTPStatusError: If resource not found or deletion fails.
         """  # noqa: DOC502
         params = {"provider": provider, "resource": resource, "name": name, "dry_run": dry_run}
-        response = self._client._request("DELETE", build_scoped_path(self._project_id, "by-name"), params=params)
+        response = self.client.request("DELETE", build_scoped_path(self._project_id, "by-name"), params=params)
         return TeardownResponse.model_validate(response)
 
     def wait_ready(
@@ -2568,8 +2566,8 @@ class AsyncProjectResources:
             InvalidResourceIdentityError: If ``project_id`` is empty, contains
                 the reserved ``::`` separator, or has control characters.
         """  # noqa: DOC502
-        _validate_segment(project_id, "project_id")
-        self._client = client
+        validate_segment(project_id, "project_id")
+        self.client = client
         self._project_id = project_id
 
     @property
@@ -2593,7 +2591,7 @@ class AsyncProjectResources:
                 an ``http`` or ``https`` URL with a host, or carries a header
                 httpx cannot send.
         """  # noqa: DOC502
-        response = await self._client._request(
+        response = await self.client.request(
             "POST",
             build_file_upload_path(self._project_id, name),
             json_data=declaration.model_dump(mode="json"),
@@ -2613,7 +2611,7 @@ class AsyncProjectResources:
             httpx.HTTPStatusError: 404 when no upload of the file is
                 recorded, or any other failed request.
         """  # noqa: DOC502
-        response = await self._client._request("GET", build_file_upload_path(self._project_id, name))
+        response = await self.client.request("GET", build_file_upload_path(self._project_id, name))
         return FileUploadProgress.model_validate(response)
 
     async def upload_file(self, name: str, source: bytes | Path | BinaryIO, content_type: str) -> FileMetadata:
@@ -2658,7 +2656,7 @@ class AsyncProjectResources:
 
             if declared.upload is not None:
                 await send_file_upload_async(
-                    self._client.upload_transport, declared.upload, upload_source, name, declared.operation_id
+                    self.client.upload_transport, declared.upload, upload_source, name, declared.operation_id
                 )
 
         return await wait_file_stored_async(lambda: self.get_file_upload(name), name, declared.operation_id)
@@ -2701,7 +2699,7 @@ class AsyncProjectResources:
         if reveal:
             params["reveal"] = "true"
 
-        response = await self._client._request("GET", build_scoped_path(self._project_id), params=params)
+        response = await self.client.request("GET", build_scoped_path(self._project_id), params=params)
         if model is not None:
             return [model.model_validate(item) for item in response]
         return response
@@ -2734,7 +2732,7 @@ class AsyncProjectResources:
         if reveal:
             params["reveal"] = "true"
 
-        response = await self._client._request("GET", build_scoped_path(self._project_id, "by-name"), params=params)
+        response = await self.client.request("GET", build_scoped_path(self._project_id, "by-name"), params=params)
         if model is not None:
             return model.model_validate(response)
         return response
@@ -2759,7 +2757,7 @@ class AsyncProjectResources:
             httpx.HTTPStatusError: If the project is not found or the request fails.
         """  # noqa: DOC502
         params = {"provider": provider, "resource": resource, "name": name}
-        response = await self._client._request("GET", build_scoped_path(self._project_id, "history"), params=params)
+        response = await self.client.request("GET", build_scoped_path(self._project_id, "history"), params=params)
         return [ResourceHistoryEvent.model_validate(item) for item in response]
 
     async def get_resource_vitals(self, provider: str, resource: str, name: str) -> Vitals:
@@ -2781,7 +2779,7 @@ class AsyncProjectResources:
                 the provider cannot report its vitals, or the request fails.
         """  # noqa: DOC502
         params = {"provider": provider, "resource": resource, "name": name}
-        response = await self._client._request("GET", build_scoped_path(self._project_id, "vitals"), params=params)
+        response = await self.client.request("GET", build_scoped_path(self._project_id, "vitals"), params=params)
         return Vitals.model_validate(response)
 
     async def logs(
@@ -2805,7 +2803,7 @@ class AsyncProjectResources:
                 the provider cannot report its logs, or the request fails.
         """  # noqa: DOC502
         params = build_log_query(provider, resource, name, since, tail)
-        response = await self._client._request("GET", build_scoped_path(self._project_id, "logs"), params=params)
+        response = await self.client.request("GET", build_scoped_path(self._project_id, "logs"), params=params)
         return [LogEntry.model_validate(item) for item in response]
 
     async def follow_logs(
@@ -2839,11 +2837,9 @@ class AsyncProjectResources:
             LogFollowInterruptedError: If the connection breaks, goes silent
                 past the API's keep-alive interval, or closes without a terminal event.
         """  # noqa: DOC502
-        request = build_log_follow_request(
-            self._project_id, provider, resource, name, since, tail, self._client.timeout
-        )
+        request = build_log_follow_request(self._project_id, provider, resource, name, since, tail, self.client.timeout)
 
-        async with self._client._client.stream(**request) as response:
+        async with self.client.client.stream(**request) as response:
             if response.is_error:
                 await response.aread()
                 response.raise_for_status()
@@ -2883,7 +2879,7 @@ class AsyncProjectResources:
         if reveal:
             params["reveal"] = "true"
 
-        response = await self._client._request(
+        response = await self.client.request(
             "POST",
             build_scoped_path(self._project_id, "apply"),
             json_data=resource.model_dump(),
@@ -2918,7 +2914,7 @@ class AsyncProjectResources:
             httpx.HTTPStatusError: If resource not found or deactivation fails.
         """  # noqa: DOC502
         params = {"provider": provider, "resource": resource, "name": name, "dry_run": dry_run}
-        response = await self._client._request("POST", build_scoped_path(self._project_id, "deactivate"), params=params)
+        response = await self.client.request("POST", build_scoped_path(self._project_id, "deactivate"), params=params)
         return TeardownResponse.model_validate(response)
 
     async def delete_resource(
@@ -2946,7 +2942,7 @@ class AsyncProjectResources:
             httpx.HTTPStatusError: If resource not found or deletion fails.
         """  # noqa: DOC502
         params = {"provider": provider, "resource": resource, "name": name, "dry_run": dry_run}
-        response = await self._client._request("DELETE", build_scoped_path(self._project_id, "by-name"), params=params)
+        response = await self.client.request("DELETE", build_scoped_path(self._project_id, "by-name"), params=params)
         return TeardownResponse.model_validate(response)
 
     async def wait_ready(
