@@ -727,7 +727,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "pragmatiks-cli", specifier = "==17.7.1" },
-    { name = "pragmatiks-lint", extras = ["check"], specifier = "==0.13.0" },
+    { name = "pragmatiks-lint", extras = ["check"], specifier = "==0.14.0" },
     { name = "semgrep", specifier = "==1.185.0" },
 ]
 
@@ -931,14 +931,14 @@ wheels = [
 
 [[package]]
 name = "pragmatiks-lint"
-version = "0.13.0"
+version = "0.14.0"
 source = { registry = "https://pypi.org/simple/" }
 dependencies = [
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f1/29/96e9d97ee7cf789747f8c0eca84ab7acab8d463fd0db5f170a962e28aaef/pragmatiks_lint-0.13.0.tar.gz", hash = "sha256:fc3dddbfdeee1adfa2845e25c5e5b07d03ae71ed8d4a5a8dd92921f0c5c4c671", size = 22246, upload-time = "2026-11-29T16:00:36.249Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ec/dc/29eab3f9a5b25bf17304e55f1cf7af8578475399b75e7ff9c4fc4d1ff901/pragmatiks_lint-0.14.0.tar.gz", hash = "sha256:74cf92e3233cb4b3ac31d77f5a951e8ed596428fa2bd66de5d803c7d06fa6615", size = 22509, upload-time = "2026-11-29T17:56:25.643Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/74/3a/4bc462780b65a2ccd67bd1cbe57fc4df742201662249e1c5e3fa707482c2/pragmatiks_lint-0.13.0-py3-none-any.whl", hash = "sha256:5a0a3725080f48f9afdafdf5b04b338f11b30f6a01552bf9b431584dc9fd63e1", size = 30277, upload-time = "2026-11-29T16:00:35.183Z" },
+    { url = "https://files.pythonhosted.org/packages/69/58/0e4aa677ba37089274e49820ddbb8af1f372ec0d42a2079a4ef8071ada69/pragmatiks_lint-0.14.0-py3-none-any.whl", hash = "sha256:0270f782f3c6107f099b76c01d87ddadef821eeae2b24a1defd4dbca7f81a220", size = 30494, upload-time = "2026-11-29T17:56:24.669Z" },
 ]
 
 [package.optional-dependencies]

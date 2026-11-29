@@ -27,11 +27,11 @@ uv = { path = ".mise/locks/pypi-commitizen/4.19.2", digest = "sha256:7f63ce18cfe
 version = "17.7.1"
 backend = "pypi:pragmatiks-cli"
 specifiers = ["17.7.1"]
-uv = { path = ".mise/locks/pypi-pragmatiks-cli/17.7.1~75f262b6", digest = "sha256:b58b5aa0ce0a77be04aa60b7b5cb331f206ba7b7c8c5eee54276e8ffae81cbcc" }
+uv = { path = ".mise/locks/pypi-pragmatiks-cli/17.7.1~a47bc2db", digest = "sha256:a70e17cca643aff2e9cd57f3408d831fd33d5ab787d42de62079256f9e1c7a79" }
 
 [tools."pypi:pragmatiks-cli".options]
 expose = '["semgrep==1.185.0"]'
-with = '["pragmatiks-lint[check]==0.13.0"]'
+with = '["pragmatiks-lint[check]==0.14.0"]'
 
 [[tools.python]]
 version = "3.13.7"
