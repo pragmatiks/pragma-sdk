@@ -251,7 +251,7 @@ class PragmaClient(BaseClient):
             ValueError: If require_auth is True and no token is found.
         """  # noqa: DOC502
         super().__init__(base_url, timeout, auth_token, context, require_auth)
-        self.client = httpx.Client(base_url=self.base_url, timeout=self.timeout, auth=self.auth)
+        self.http_client = httpx.Client(base_url=self.base_url, timeout=self.timeout, auth=self.auth)
         self.upload_transport = upload_transport or httpx.HTTPTransport()
 
     def __enter__(self):
@@ -269,7 +269,7 @@ class PragmaClient(BaseClient):
     def close(self):
         """Close the API client and the upload transport, the transport even when closing the client fails."""
         try:
-            self.client.close()
+            self.http_client.close()
         finally:
             self.upload_transport.close()
 
@@ -283,13 +283,20 @@ class PragmaClient(BaseClient):
     ) -> Any:
         """Make an HTTP request to the Pragma API.
 
+        Args:
+            method: HTTP method, such as GET or POST.
+            path: API path relative to the client's base URL.
+            params: Query parameters.
+            json_data: Body sent as JSON.
+            **kwargs: Forwarded to the httpx client's request.
+
         Returns:
             Parsed JSON response, raw text, or None for 204 responses.
 
         Raises:
             httpx.HTTPStatusError: If the API returns an error response.
         """  # noqa: DOC502
-        response = self.client.request(
+        response = self.http_client.request(
             method=method,
             url=path,
             params=params,
@@ -1052,7 +1059,7 @@ class AsyncPragmaClient(BaseClient):
             ValueError: If require_auth is True and no token is found.
         """  # noqa: DOC502
         super().__init__(base_url, timeout, auth_token, context, require_auth)
-        self.client = httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout, auth=self.auth)
+        self.http_client = httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout, auth=self.auth)
         self.upload_transport = upload_transport or httpx.AsyncHTTPTransport()
 
     async def __aenter__(self):
@@ -1076,7 +1083,7 @@ class AsyncPragmaClient(BaseClient):
     async def close(self):
         """Close the API client and the upload transport, the transport even when closing the client fails."""
         try:
-            await self.client.aclose()
+            await self.http_client.aclose()
         finally:
             await self.upload_transport.aclose()
 
@@ -1090,13 +1097,20 @@ class AsyncPragmaClient(BaseClient):
     ) -> Any:
         """Make an HTTP request to the Pragma API.
 
+        Args:
+            method: HTTP method, such as GET or POST.
+            path: API path relative to the client's base URL.
+            params: Query parameters.
+            json_data: Body sent as JSON.
+            **kwargs: Forwarded to the httpx client's request.
+
         Returns:
             Parsed JSON response, raw text, or None for 204 responses.
 
         Raises:
             httpx.HTTPStatusError: If the API returns an error response.
         """  # noqa: DOC502
-        response = await self.client.request(
+        response = await self.http_client.request(
             method=method,
             url=path,
             params=params,
@@ -1812,7 +1826,7 @@ class AsyncPragmaClient(BaseClient):
         loop = asyncio.get_running_loop()
         deadline = compute_deadline(timeout, loop.time())
 
-        async with self.client.stream(
+        async with self.http_client.stream(
             "GET",
             "/events/stream",
             timeout=httpx.Timeout(self.timeout, read=LIFECYCLE_STREAM_READ_TIMEOUT_SECONDS),
@@ -2279,7 +2293,7 @@ class ProjectResources:
         """  # noqa: DOC502
         request = build_log_follow_request(self._project_id, provider, resource, name, since, tail, self.client.timeout)
 
-        with self.client.client.stream(**request) as response:
+        with self.client.http_client.stream(**request) as response:
             if response.is_error:
                 response.read()
                 response.raise_for_status()
@@ -2839,7 +2853,7 @@ class AsyncProjectResources:
         """  # noqa: DOC502
         request = build_log_follow_request(self._project_id, provider, resource, name, since, tail, self.client.timeout)
 
-        async with self.client.client.stream(**request) as response:
+        async with self.client.http_client.stream(**request) as response:
             if response.is_error:
                 await response.aread()
                 response.raise_for_status()

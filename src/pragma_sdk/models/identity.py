@@ -96,7 +96,7 @@ class ResourceIdentity(BaseModel):
         return validate_segment(value, info.field_name)
 
     @model_validator(mode="after")
-    def normalize(self) -> ResourceIdentity:
+    def check_all_segments(self) -> ResourceIdentity:
         """Re-validate every segment after construction.
 
         Returns:
