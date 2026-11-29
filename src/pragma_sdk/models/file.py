@@ -84,7 +84,7 @@ class FileReference(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _accept_url_string(cls, value: Any, info: ValidationInfo) -> Any:
+    def accept_url_string(cls, value: Any, info: ValidationInfo) -> Any:
         """Coerce the input into a ``FileReference`` payload.
 
         Pydantic invokes this before model construction so a Config field
@@ -118,7 +118,7 @@ class FileReference(BaseModel):
 
     @field_validator("url", mode="before")
     @classmethod
-    def _reject_unresolved_reference(cls, value: Any) -> Any:
+    def reject_unresolved_reference(cls, value: Any) -> Any:
         """Reject an unsubstituted ``pragma://files/<name>`` reference.
 
         If the URL still carries the ``pragma://files/`` scheme, the runtime

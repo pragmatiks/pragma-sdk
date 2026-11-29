@@ -117,7 +117,7 @@ def substitute_type_parameters(annotation: Any, arguments: dict[Any, Any]) -> An
     return annotation
 
 
-def _has_immutable_marker(alias: typing.TypeAliasType) -> bool:
+def has_immutable_marker(alias: typing.TypeAliasType) -> bool:
     """Check if a TypeAliasType's underlying value carries the Immutable marker.
 
     Args:
@@ -139,7 +139,7 @@ _DEPENDENCY_FORWARD_REF_RE = re.compile(
 )
 
 
-def _find_dependency_forward_ref(annotation: Any) -> str | None:
+def find_dependency_forward_ref(annotation: Any) -> str | None:
     """Find a string forward reference inside a Dependency type parameter.
 
     Checks whether a type annotation contains a Dependency (or its variant
@@ -205,7 +205,7 @@ def _find_dependency_forward_ref(annotation: Any) -> str | None:
         args = typing.get_args(annotation)
 
         if args:
-            return _find_dependency_forward_ref(args[0])
+            return find_dependency_forward_ref(args[0])
 
         return None
 
@@ -214,7 +214,7 @@ def _find_dependency_forward_ref(annotation: Any) -> str | None:
             if arg is type(None):
                 continue
 
-            result = _find_dependency_forward_ref(arg)
+            result = find_dependency_forward_ref(arg)
 
             if result is not None:
                 return result
@@ -224,7 +224,7 @@ def _find_dependency_forward_ref(annotation: Any) -> str | None:
     return None
 
 
-def _union_contains_file_reference(args: tuple[Any, ...]) -> bool:
+def union_contains_file_reference(args: tuple[Any, ...]) -> bool:
     """Check whether a union's args include :class:`FileReference` or a subclass.
 
     Args:
@@ -236,7 +236,7 @@ def _union_contains_file_reference(args: tuple[Any, ...]) -> bool:
     return any(isinstance(arg, type) and issubclass(arg, FileReference) for arg in args)
 
 
-def _is_valid_config_field(annotation: Any) -> bool:
+def is_valid_config_field(annotation: Any) -> bool:
     """Check if a type annotation uses a valid Config field type.
 
     Valid types are Field[T], ImmutableField[T], Dependency[T],
@@ -250,7 +250,7 @@ def _is_valid_config_field(annotation: Any) -> bool:
         True if the annotation is a valid Config field type.
     """
     if isinstance(annotation, typing.TypeAliasType):
-        return _is_valid_config_field(annotation.__value__)
+        return is_valid_config_field(annotation.__value__)
 
     origin = typing.get_origin(annotation)
 
@@ -266,7 +266,7 @@ def _is_valid_config_field(annotation: Any) -> bool:
             if FieldReference in union_args:
                 return True
 
-            if _union_contains_file_reference(union_args):
+            if union_contains_file_reference(union_args):
                 return True
 
         if isinstance(val, type) and issubclass(val, FieldReference):
@@ -298,7 +298,7 @@ def _is_valid_config_field(annotation: Any) -> bool:
         args = typing.get_args(annotation)
 
         if args:
-            return _is_valid_config_field(args[0])
+            return is_valid_config_field(args[0])
 
         return False
 
@@ -306,15 +306,15 @@ def _is_valid_config_field(annotation: Any) -> bool:
         non_none_args = [a for a in typing.get_args(annotation) if a is not type(None)]
 
         if len(non_none_args) == 1:
-            return _is_valid_config_field(non_none_args[0])
+            return is_valid_config_field(non_none_args[0])
 
         if FieldReference in typing.get_args(annotation):
             return True
 
-        if _union_contains_file_reference(typing.get_args(annotation)):
+        if union_contains_file_reference(typing.get_args(annotation)):
             return True
 
-        if all(_is_valid_config_field(arg) for arg in non_none_args):
+        if all(is_valid_config_field(arg) for arg in non_none_args):
             return True
 
         return False
@@ -322,7 +322,7 @@ def _is_valid_config_field(annotation: Any) -> bool:
     return False
 
 
-def _build_field_alias_map(cls: type[BaseModel], by_alias: bool) -> dict[str, str]:
+def build_field_alias_map(cls: type[BaseModel], by_alias: bool) -> dict[str, str]:
     """Map Python field names to JSON property names, respecting aliases.
 
     Pydantic generates property keys using aliases when ``by_alias=True``.
@@ -352,7 +352,7 @@ def _build_field_alias_map(cls: type[BaseModel], by_alias: bool) -> dict[str, st
 _BASE_MODEL_CLASSES = {"Config", "Outputs"}
 
 
-def _has_own_fields(cls: type[BaseModel]) -> bool:
+def has_own_fields(cls: type[BaseModel]) -> bool:
     """Check if a model class defines its own fields (not just inherited ones).
 
     Args:
@@ -373,7 +373,7 @@ def _has_own_fields(cls: type[BaseModel]) -> bool:
     return bool(own_field_names & set(cls.model_fields))
 
 
-def _validate_model_docstring(cls: type[BaseModel], kind: str) -> None:
+def validate_model_docstring(cls: type[BaseModel], kind: str) -> None:
     """Validate that a Config or Outputs subclass has a docstring.
 
     Skips base classes and classes with no fields of their own. Raises
@@ -389,7 +389,7 @@ def _validate_model_docstring(cls: type[BaseModel], kind: str) -> None:
     if cls.__name__ in _BASE_MODEL_CLASSES:
         return
 
-    if not _has_own_fields(cls):
+    if not has_own_fields(cls):
         return
 
     if not cls.__doc__:
@@ -421,7 +421,7 @@ class Config(BaseModel):
         super().__pydantic_init_subclass__(**kwargs)
 
         for field_name, field_info in cls.model_fields.items():
-            forward_ref = _find_dependency_forward_ref(field_info.annotation)
+            forward_ref = find_dependency_forward_ref(field_info.annotation)
 
             if forward_ref is not None:
                 raise TypeError(
@@ -430,7 +430,7 @@ class Config(BaseModel):
                     f"Move {forward_ref} above {cls.__name__} or import it directly."
                 )
 
-            if not _is_valid_config_field(field_info.annotation):
+            if not is_valid_config_field(field_info.annotation):
                 raise TypeError(
                     f"Config field '{field_name}' on {cls.__name__} must use "
                     f"Field[T], ImmutableField[T], Dependency[T], or "
@@ -438,7 +438,7 @@ class Config(BaseModel):
                     f"Declare a secret as Field[SecretStr]"
                 )
 
-        _validate_model_docstring(cls, "Config")
+        validate_model_docstring(cls, "Config")
 
     @classmethod
     def model_json_schema(
@@ -474,12 +474,12 @@ class Config(BaseModel):
             union_format=union_format,
         )
 
-        immutable_fields = _collect_immutable_fields(cls)
+        immutable_fields = collect_immutable_fields(cls)
 
         if not immutable_fields:
             return schema
 
-        alias_map = _build_field_alias_map(cls, by_alias)
+        alias_map = build_field_alias_map(cls, by_alias)
         properties = schema.get("properties", {})
 
         for field_name in immutable_fields:
@@ -490,12 +490,12 @@ class Config(BaseModel):
 
         aliased_immutable = {alias_map.get(f, f) for f in immutable_fields}
 
-        _mark_immutable_in_defs(schema, aliased_immutable, properties)
+        mark_immutable_in_defs(schema, aliased_immutable, properties)
 
         return schema
 
 
-def _collect_immutable_fields(cls: type[Config]) -> set[str]:
+def collect_immutable_fields(cls: type[Config]) -> set[str]:
     """Collect field names marked with the Immutable marker.
 
     Args:
@@ -510,7 +510,7 @@ def _collect_immutable_fields(cls: type[Config]) -> set[str]:
         annotation = field_info.annotation
         origin = typing.get_origin(annotation)
 
-        if isinstance(origin, typing.TypeAliasType) and _has_immutable_marker(origin):
+        if isinstance(origin, typing.TypeAliasType) and has_immutable_marker(origin):
             immutable_fields.add(field_name)
         elif is_union_origin(origin):
             non_none_args = [a for a in typing.get_args(annotation) if a is not type(None)]
@@ -518,14 +518,14 @@ def _collect_immutable_fields(cls: type[Config]) -> set[str]:
             for arg in non_none_args:
                 arg_origin = typing.get_origin(arg)
 
-                if isinstance(arg_origin, typing.TypeAliasType) and _has_immutable_marker(arg_origin):
+                if isinstance(arg_origin, typing.TypeAliasType) and has_immutable_marker(arg_origin):
                     immutable_fields.add(field_name)
                     break
 
     return immutable_fields
 
 
-def _mark_immutable_in_defs(
+def mark_immutable_in_defs(
     schema: dict[str, Any],
     immutable_fields: set[str],
     properties: dict[str, Any],
@@ -571,7 +571,7 @@ class Outputs(BaseModel):
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         """Validate docstring on Outputs subclasses."""
         super().__pydantic_init_subclass__(**kwargs)
-        _validate_model_docstring(cls, "Outputs")
+        validate_model_docstring(cls, "Outputs")
 
 
 class Resource[ConfigT: Config, OutputsT: Outputs](BaseModel):

@@ -216,7 +216,7 @@ class ProviderHarness:
                 here nor the tested class's raises ``RuntimeError`` on
                 ``provider``. Defaults to none.
         """
-        self._provider_name = provider_name
+        self.provider_name = provider_name
         self._project_id = project_id
         self.package_catalog_names = dict(package_catalog_names or {})
         self._events: list[LifecycleEvent] = []
@@ -261,7 +261,7 @@ class ProviderHarness:
             defines the class, as :meth:`children` takes it.
         """
         with package_catalog_names_scope(
-            build_package_catalog_names(resource_class, self._provider_name, self.package_catalog_names)
+            build_package_catalog_names(resource_class, self.provider_name, self.package_catalog_names)
         ):
             provider = compute_defining_provider(resource_class)
 
@@ -425,7 +425,7 @@ class ProviderHarness:
 
         try:
             with package_catalog_names_scope(
-                build_package_catalog_names(resource_class, self._provider_name, self.package_catalog_names)
+                build_package_catalog_names(resource_class, self.provider_name, self.package_catalog_names)
             ):
                 handler_result = await handler(resource)
 
@@ -639,7 +639,7 @@ class ProviderHarness:
 
         try:
             with package_catalog_names_scope(
-                build_package_catalog_names(resource_class, self._provider_name, self.package_catalog_names)
+                build_package_catalog_names(resource_class, self.provider_name, self.package_catalog_names)
             ):
                 copy_result = await resource.on_copy(context)
             result = LifecycleResult(
@@ -699,7 +699,7 @@ class ProviderHarness:
 
         try:
             with package_catalog_names_scope(
-                build_package_catalog_names(resource_class, self._provider_name, self.package_catalog_names)
+                build_package_catalog_names(resource_class, self.provider_name, self.package_catalog_names)
             ):
                 patch_result = await resource.on_patch(patch)
             result = LifecycleResult(

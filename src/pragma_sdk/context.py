@@ -71,7 +71,7 @@ class RuntimeContext(Protocol):
 
 
 _runtime_context: ContextVar[RuntimeContext | None] = ContextVar("_runtime_context", default=None)
-_package_catalog_names: ContextVar[dict[str, str] | None] = ContextVar("_package_catalog_names", default=None)
+bound_package_catalog_names: ContextVar[dict[str, str] | None] = ContextVar("bound_package_catalog_names", default=None)
 
 
 @contextmanager
@@ -182,11 +182,11 @@ def package_catalog_names_scope(package_catalog_names: dict[str, str]) -> Genera
             of each importable package a provider distribution declares,
             keyed by package (e.g., "gcp_provider").
     """
-    token = _package_catalog_names.set(package_catalog_names)
+    token = bound_package_catalog_names.set(package_catalog_names)
     try:
         yield
     finally:
-        _package_catalog_names.reset(token)
+        bound_package_catalog_names.reset(token)
 
 
 def compute_defining_provider(resource_class: type) -> str:
@@ -207,7 +207,7 @@ def compute_defining_provider(resource_class: type) -> str:
         RuntimeError: If no package catalog names are bound, or no bound
             package holds the class's module.
     """
-    package_catalog_names = _package_catalog_names.get()
+    package_catalog_names = bound_package_catalog_names.get()
 
     if package_catalog_names is None:
         raise RuntimeError(
