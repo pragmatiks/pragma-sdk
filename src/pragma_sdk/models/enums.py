@@ -90,13 +90,15 @@ class TeardownAction(StrEnum):
     and carries on into what it owns; ``DEPENDENT_WAITING`` sets it to
     waiting until the resource it reads from is available again;
     ``DEPENDENT_FAILED`` fails it because the resource it reads from is
-    deleted.
+    deleted; ``ABANDON`` marks a resource whose teardown failed deleted
+    without tearing it down, leaving its external object running.
     """
 
     TEARDOWN = "teardown"
     WALK_THROUGH = "walk_through"
     DEPENDENT_WAITING = "dependent_waiting"
     DEPENDENT_FAILED = "dependent_failed"
+    ABANDON = "abandon"
 
 
 class InstallationLifecycleState(StrEnum):
