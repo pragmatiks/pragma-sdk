@@ -142,6 +142,37 @@ class TeardownResponse(BaseModel):
     dry_run: bool
 
 
+class Blocker(BaseModel):
+    """A resource that a resource or an uninstall waits for, with the command that clears it.
+
+    A resource waits for a dependency or a resource it owns; a ``deleting``
+    installation's uninstall waits for each root of its provider that is not
+    deleted yet.
+
+    Attributes:
+        project: Project the resource it waits for belongs to.
+        resource: Identity of the resource it waits for, in
+            ``provider/resource/name`` form.
+        reason: Why it waits for that resource.
+        command: Command that shows the resource it waits for, or, for a
+            failed child a teardown waits for or a root an uninstall waits
+            for, tears it down.
+        force_command: Command that abandons a resource whose teardown
+            failed, deleting it and leaving its external object running;
+            ``None`` on every other blocker.
+        blocked_message: Why the waiting resource cannot finish, naming both
+            commands; set only with ``force_command``, and never on a root an
+            uninstall waits for.
+    """
+
+    project: str
+    resource: str
+    reason: str
+    command: str
+    force_command: str | None = None
+    blocked_message: str | None = None
+
+
 class LifecycleEventFrame(BaseModel):
     """One frame from the API's lifecycle event stream.
 

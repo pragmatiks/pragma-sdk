@@ -342,10 +342,10 @@ On the client itself, `AsyncPragmaClient` only.
 | Method | Description |
 |--------|-------------|
 | `install_provider(provider_name, version=None, config=None)` | Install a provider; installing a failed installation again reuses its stored version and config |
-| `list_installations()` | List installed providers with their state, latest operation and its target version, and failure message |
+| `list_installations()` | List installed providers with their state, latest operation and its target version, failure message, and, while one is uninstalled, the resources its uninstall waits for |
 | `upgrade_provider(provider_name, target_version=None)` | Upgrade an installed provider (latest version if none) |
 | `downgrade_provider(provider_name, target_version)` | Downgrade an installed provider |
-| `uninstall_provider(provider_name, cascade=False)` | Uninstall a provider |
+| `uninstall_provider(provider_name)` | Uninstall a provider, deleting every resource it manages; uninstalling again starts the provider once more when it could not start to tear them down |
 | `list_provider_history(provider_name)` | List an installation's history, newest first; kept 30 days, also after an uninstall |
 
 #### User & Health

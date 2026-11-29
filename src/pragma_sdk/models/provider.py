@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import Base64Bytes, BaseModel, ConfigDict, Field, computed_field
 
+from pragma_sdk.models.api import Blocker
 from pragma_sdk.models.enums import (
     AdmissionFailureCategory,
     InstallationLifecycleState,
@@ -222,14 +223,19 @@ class ProviderInstallation(BaseModel):
         operation_version: Version the latest operation targets; installing
             again without a version installs it.
         failure_message: User-facing reason of the last failed operation:
-            set while the installation is ``failed``, and while it is
-            ``ready`` after an upgrade or downgrade failed with the previous
-            version still serving (that text reads "Upgrading <provider> to
+            set while the installation is ``failed``, while it is ``ready``
+            after an upgrade or downgrade failed with the previous version
+            still serving (that text reads "Upgrading <provider> to
             <version> failed: <what went wrong> The installed version keeps
-            serving; <recovery>"); ``None`` otherwise.
+            serving; <recovery>"), and while it is ``deleting`` and the
+            provider could not start to tear down its resources (uninstalling
+            again starts it once more); ``None`` otherwise.
         operation_running: Whether the latest operation still runs: true
             while the installation is ``pending`` or ``processing``, or
             ``ready`` under a host boot's ``start``; false once it settled.
+        blockers: Resources the uninstall waits for, with why and the
+            command that clears each; empty unless the installation is
+            ``deleting``.
     """
 
     prefix: str = Field(frozen=True)
@@ -244,6 +250,7 @@ class ProviderInstallation(BaseModel):
     operation_version: str | None = None
     failure_message: str | None = None
     operation_running: bool = False
+    blockers: list[Blocker] = Field(default_factory=list)
 
     @computed_field
     @property
