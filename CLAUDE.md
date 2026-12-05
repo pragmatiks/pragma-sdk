@@ -2,7 +2,7 @@
 
 Python SDK for Pragmatiks (`pragmatiks-sdk` on PyPI): typed clients for API consumers, and the provider authoring surface, worker and introspection the Pragmatiks host runs providers through.
 
-Delivery: pragma-kit `project-instructions.md`. Engineering rules: the `pragma-kit:engineering-principles` skill; load it before planning, writing or reviewing a change. Module map, features and dependencies: `docs/architecture.md`. Host protocol: `docs/protocol.md`. Releases: `docs/releasing.md`.
+Delivery: the `pragma-kit:delivery` skill. Engineering rules: the `pragma-kit:engineering-principles` skill; load it before planning, writing or reviewing a change. Module map, features and dependencies: `docs/architecture.md`. Host protocol: `docs/protocol.md`. Releases: `docs/releasing.md`.
 
 ## Gotchas
 
