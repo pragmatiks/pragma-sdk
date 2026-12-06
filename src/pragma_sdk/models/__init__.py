@@ -25,6 +25,7 @@ from pragma_sdk.models.enums import (
     MemberRole,
     OrganizationBootstrapState,
     OrganizationStatus,
+    ProjectLifecycleState,
     ProviderFailureCode,
     ProviderScope,
     ResponseStatus,
@@ -45,6 +46,8 @@ from pragma_sdk.models.project import (
     CreateProjectRequest,
     DeleteProjectRequest,
     Project,
+    ProjectDeletionResponse,
+    ProjectDetail,
     UpdateProjectRequest,
 )
 from pragma_sdk.models.provider import (
@@ -111,6 +114,9 @@ __all__ = [
     "Outputs",
     "PaginatedResponse",
     "Project",
+    "ProjectDeletionResponse",
+    "ProjectDetail",
+    "ProjectLifecycleState",
     "Provider",
     "ProviderAuthor",
     "ProviderFailureCode",

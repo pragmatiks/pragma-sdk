@@ -19,7 +19,6 @@ from pragma_sdk.client_log_follow import LogFollowEvent, parse_log_follow_stream
 from pragma_sdk.config import get_token_for_context
 from pragma_sdk.exceptions import (
     LogFollowInterruptedError,
-    ProjectHasResourcesError,
     ProjectMismatchError,
     ResourceDeletedError,
     ResourceFailedError,
@@ -69,6 +68,8 @@ from pragma_sdk.models.project import (
     CreateProjectRequest,
     DeleteProjectRequest,
     Project,
+    ProjectDeletionResponse,
+    ProjectDetail,
     UpdateProjectRequest,
 )
 from pragma_sdk.types import HealthStatus, LifecycleState, LogEntry, Vitals
@@ -111,53 +112,6 @@ def validate_provider_name(provider_name: str) -> str:
         raise ValueError(f"Provider name must be namespaced as 'org/name', got: {provider_name!r}")
 
     return provider_name
-
-
-def raise_project_has_resources(error: httpx.HTTPStatusError) -> None:
-    """Translate a project-has-resources 409 into a typed SDK exception.
-
-    Inspects ``error.response`` for the structured body the API emits
-    when a project delete is refused because resources remain. When all
-    expected fields are present the helper raises
-    :class:`ProjectHasResourcesError`; otherwise it re-raises the original
-    :class:`httpx.HTTPStatusError` unchanged so callers still see the raw
-    response.
-
-    Args:
-        error: The HTTP error raised by ``response.raise_for_status()``
-            for a DELETE /projects/{id} call that returned 409.
-
-    Raises:
-        ProjectHasResourcesError: If the 409 body matches the expected
-            shape for a project-has-resources rejection.
-        httpx.HTTPStatusError: Re-raised unchanged if the body does not
-            match the expected shape, is not valid JSON, or is missing
-            any of the required fields.
-    """  # noqa: DOC502
-    response = error.response
-
-    try:
-        body = response.json()
-    except ValueError as json_error:
-        raise error from json_error
-
-    detail = body.get("detail") if isinstance(body, dict) else None
-
-    if not isinstance(detail, dict):
-        raise error
-
-    project_id = detail.get("project_id")
-    resource_count = detail.get("resource_count")
-    resources = detail.get("resources")
-
-    if not isinstance(project_id, str) or not isinstance(resource_count, int) or not isinstance(resources, list):
-        raise error
-
-    raise ProjectHasResourcesError(
-        project_id=project_id,
-        resource_count=resource_count,
-        resources=[str(resource_id) for resource_id in resources],
-    ) from error
 
 
 class BaseClient:
@@ -364,20 +318,22 @@ class PragmaClient(BaseClient):
         response = self.request("GET", "/projects")
         return [Project.model_validate(item) for item in response]
 
-    def get_project(self, project_id: str) -> Project:
+    def get_project(self, project_id: str) -> ProjectDetail:
         """Fetch a single project by ID.
 
         Args:
             project_id: Project identifier.
 
         Returns:
-            The project with metadata.
+            The project with metadata and, while it is deleting, the
+            resources its deletion waits for.
 
         Raises:
-            httpx.HTTPStatusError: If the project is not found or the request fails.
+            httpx.HTTPStatusError: If the project is not found, including
+                once its deletion completes, or the request fails.
         """  # noqa: DOC502
         response = self.request("GET", f"/projects/{quote(project_id, safe='')}")
-        return Project.model_validate(response)
+        return ProjectDetail.model_validate(response)
 
     def create_project(self, request: CreateProjectRequest) -> Project:
         """Create a new project.
@@ -414,40 +370,50 @@ class PragmaClient(BaseClient):
         )
         return Project.model_validate(response)
 
-    def delete_project(self, project_id: str, request: DeleteProjectRequest) -> None:
-        """Hard-delete a project with typed confirmation.
+    def delete_project(
+        self,
+        project_id: str,
+        request: DeleteProjectRequest | None = None,
+        *,
+        dry_run: bool = False,
+    ) -> ProjectDeletionResponse:
+        """Delete a project and every resource in it, tearing down what is provisioned.
 
-        The caller must pass the project's name in ``request.confirmation``;
-        the server rejects the request if the value does not match. By
-        default the server also refuses to delete a project that still
-        holds resources. Set ``request.orphan_resources`` to ``True`` to
-        bypass that safety check and orphan the resources.
+        The project turns ``deleting`` and is removed once every resource in
+        it is deleted; :meth:`get_project` answers 404 from then on. A delete
+        of a project already deleting changes nothing and reaches no
+        resources.
 
         Args:
             project_id: Project identifier to delete.
-            request: Confirmation payload carrying the project's name and
-                optional ``orphan_resources`` flag.
+            request: Confirmation payload carrying the project's name;
+                required for a delete. A dry run sends no body, so it is
+                neither needed nor sent.
+            dry_run: Preview the deletion and its impact without changing
+                anything.
+
+        Returns:
+            The project as the deletion left it, or its untouched state on a
+            dry run, with the resources the deletion reaches.
 
         Raises:
-            ProjectHasResourcesError: If the server returns 409 with a
-                project-has-resources body, typically because the project
-                still contains resources and ``orphan_resources`` was not
-                set.
-            httpx.HTTPStatusError: If confirmation fails, the project is
-                not found, the 409 body does not match the expected
-                project-has-resources shape, or the request otherwise
-                fails.
+            ValueError: If a delete that is not a dry run carries no
+                ``request``; nothing is sent.
+            httpx.HTTPStatusError: If the confirmation of a delete does not
+                match the project's name, the project is not found, or the
+                request otherwise fails.
         """  # noqa: DOC502
-        try:
-            self.request(
-                "DELETE",
-                f"/projects/{quote(project_id, safe='')}",
-                json_data=request.model_dump(),
-            )
-        except httpx.HTTPStatusError as error:
-            if error.response.status_code == 409:
-                raise_project_has_resources(error)
-            raise
+        path = f"/projects/{quote(project_id, safe='')}"
+
+        if dry_run:
+            response = self.request("DELETE", path, params={"dry_run": True})
+            return ProjectDeletionResponse.model_validate(response)
+
+        if request is None:
+            raise ValueError("A project delete needs a DeleteProjectRequest carrying the project's name.")
+
+        response = self.request("DELETE", path, params={"dry_run": False}, json_data=request.model_dump())
+        return ProjectDeletionResponse.model_validate(response)
 
     def list_resource_schemas(self, provider: str | None = None) -> list[ResourceSchema]:
         """List available resource schemas from deployed providers.
@@ -1178,20 +1144,22 @@ class AsyncPragmaClient(BaseClient):
         response = await self.request("GET", "/projects")
         return [Project.model_validate(item) for item in response]
 
-    async def get_project(self, project_id: str) -> Project:
+    async def get_project(self, project_id: str) -> ProjectDetail:
         """Fetch a single project by ID.
 
         Args:
             project_id: Project identifier.
 
         Returns:
-            The project with metadata.
+            The project with metadata and, while it is deleting, the
+            resources its deletion waits for.
 
         Raises:
-            httpx.HTTPStatusError: If the project is not found or the request fails.
+            httpx.HTTPStatusError: If the project is not found, including
+                once its deletion completes, or the request fails.
         """  # noqa: DOC502
         response = await self.request("GET", f"/projects/{quote(project_id, safe='')}")
-        return Project.model_validate(response)
+        return ProjectDetail.model_validate(response)
 
     async def create_project(self, request: CreateProjectRequest) -> Project:
         """Create a new project.
@@ -1228,40 +1196,50 @@ class AsyncPragmaClient(BaseClient):
         )
         return Project.model_validate(response)
 
-    async def delete_project(self, project_id: str, request: DeleteProjectRequest) -> None:
-        """Hard-delete a project with typed confirmation.
+    async def delete_project(
+        self,
+        project_id: str,
+        request: DeleteProjectRequest | None = None,
+        *,
+        dry_run: bool = False,
+    ) -> ProjectDeletionResponse:
+        """Delete a project and every resource in it, tearing down what is provisioned.
 
-        The caller must pass the project's name in ``request.confirmation``;
-        the server rejects the request if the value does not match. By
-        default the server also refuses to delete a project that still
-        holds resources. Set ``request.orphan_resources`` to ``True`` to
-        bypass that safety check and orphan the resources.
+        The project turns ``deleting`` and is removed once every resource in
+        it is deleted; :meth:`get_project` answers 404 from then on. A delete
+        of a project already deleting changes nothing and reaches no
+        resources.
 
         Args:
             project_id: Project identifier to delete.
-            request: Confirmation payload carrying the project's name and
-                optional ``orphan_resources`` flag.
+            request: Confirmation payload carrying the project's name;
+                required for a delete. A dry run sends no body, so it is
+                neither needed nor sent.
+            dry_run: Preview the deletion and its impact without changing
+                anything.
+
+        Returns:
+            The project as the deletion left it, or its untouched state on a
+            dry run, with the resources the deletion reaches.
 
         Raises:
-            ProjectHasResourcesError: If the server returns 409 with a
-                project-has-resources body, typically because the project
-                still contains resources and ``orphan_resources`` was not
-                set.
-            httpx.HTTPStatusError: If confirmation fails, the project is
-                not found, the 409 body does not match the expected
-                project-has-resources shape, or the request otherwise
-                fails.
+            ValueError: If a delete that is not a dry run carries no
+                ``request``; nothing is sent.
+            httpx.HTTPStatusError: If the confirmation of a delete does not
+                match the project's name, the project is not found, or the
+                request otherwise fails.
         """  # noqa: DOC502
-        try:
-            await self.request(
-                "DELETE",
-                f"/projects/{quote(project_id, safe='')}",
-                json_data=request.model_dump(),
-            )
-        except httpx.HTTPStatusError as error:
-            if error.response.status_code == 409:
-                raise_project_has_resources(error)
-            raise
+        path = f"/projects/{quote(project_id, safe='')}"
+
+        if dry_run:
+            response = await self.request("DELETE", path, params={"dry_run": True})
+            return ProjectDeletionResponse.model_validate(response)
+
+        if request is None:
+            raise ValueError("A project delete needs a DeleteProjectRequest carrying the project's name.")
+
+        response = await self.request("DELETE", path, params={"dry_run": False}, json_data=request.model_dump())
+        return ProjectDeletionResponse.model_validate(response)
 
     async def list_resource_schemas(self, provider: str | None = None) -> list[ResourceSchema]:
         """List available resource schemas from deployed providers.
