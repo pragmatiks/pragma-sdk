@@ -139,6 +139,17 @@ class InstallationOperationType(StrEnum):
     UNINSTALL = "uninstall"
 
 
+class ProjectLifecycleState(StrEnum):
+    """Where a project is.
+
+    A project is ``ACTIVE`` until it is deleted; ``DELETING`` lasts while its
+    resources are deleted, and the project is removed once every one is.
+    """
+
+    ACTIVE = "active"
+    DELETING = "deleting"
+
+
 class ProviderScope(StrEnum):
     """Scope of a provider in the catalog."""
 
