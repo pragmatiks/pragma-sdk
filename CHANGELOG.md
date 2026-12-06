@@ -1,3 +1,15 @@
+## v37.0.0 (2026-12-06)
+
+### BREAKING CHANGE
+
+- delete_project no longer accepts orphan_resources, takes a
+confirmation argument (the project name) for a real delete, and sends no
+request body when dry_run is true.
+
+### Feat
+
+- delete a project with its resources (PRA-1073)
+
 ## v36.0.0 (2026-11-29)
 
 ### BREAKING CHANGE
