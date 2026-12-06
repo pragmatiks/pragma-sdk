@@ -10,7 +10,6 @@ from pydantic import Field as PydanticField
 
 from pragma_sdk.models.enums import (
     MemberRole,
-    OrganizationBootstrapState,
     OrganizationStatus,
     ProviderFailureCode,
     ResponseStatus,
@@ -254,14 +253,18 @@ class Organization(BaseModel):
     updated_at: datetime
 
 
-class OrganizationBootstrapStatus(BaseModel):
-    """Bootstrap status of the caller's organization.
+class OrganizationStatusResponse(BaseModel):
+    """Stored status of the caller's organization, with its slug.
 
     Attributes:
-        status: Public bootstrap state of the organization.
+        status: Lifecycle status of the organization; ``BOOTSTRAPPING``
+            while no organization record exists yet.
+        slug: URL-friendly identifier for the organization, or None while
+            no organization record exists yet.
     """
 
-    status: OrganizationBootstrapState
+    status: OrganizationStatus
+    slug: str | None = None
 
 
 class OrganizationMember(BaseModel):

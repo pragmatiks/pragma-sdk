@@ -174,26 +174,13 @@ class OrganizationStatus(StrEnum):
     Mirrors the API's organization lifecycle: an organization is created in
     ``BOOTSTRAPPING`` while the bootstrap worker provisions its tenant
     namespace, reaches ``READY`` once usable, or lands in ``BOOTSTRAP_FAILED``
-    if the bootstrap deadline passes before setup finishes. ``DEACTIVATING``
-    and ``DELETED`` cover teardown.
+    if the bootstrap deadline passes before setup finishes. It is
+    ``DELETING`` while its deletion runs, which cannot be cancelled, and
+    ``DELETED`` once it is gone.
     """
 
     BOOTSTRAPPING = "bootstrapping"
     READY = "ready"
     BOOTSTRAP_FAILED = "bootstrap_failed"
-    DEACTIVATING = "deactivating"
+    DELETING = "deleting"
     DELETED = "deleted"
-
-
-class OrganizationBootstrapState(StrEnum):
-    """Public bootstrap state of the caller's organization.
-
-    The API collapses the organization lifecycle into three states:
-    ``BOOTSTRAPPING`` while setup runs (keep polling), ``READY`` once the
-    organization is usable, and ``FAILED`` for a terminal state that does
-    not recover on its own.
-    """
-
-    BOOTSTRAPPING = "bootstrapping"
-    READY = "ready"
-    FAILED = "failed"

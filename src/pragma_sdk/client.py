@@ -46,8 +46,8 @@ from pragma_sdk.models import (
     LifecycleEventFrame,
     MemberRole,
     Organization,
-    OrganizationBootstrapStatus,
     OrganizationMember,
+    OrganizationStatusResponse,
     PaginatedResponse,
     Provider,
     ProviderInstallation,
@@ -849,20 +849,22 @@ class PragmaClient(BaseClient):
         response = self.request("GET", "/organizations/me")
         return Organization.model_validate(response)
 
-    def get_current_organization_status(self) -> OrganizationBootstrapStatus:
-        """Get the bootstrap status of the caller's organization.
+    def get_current_organization_status(self) -> OrganizationStatusResponse:
+        """Get the status of the caller's organization.
 
-        Safe to poll while the organization is still bootstrapping.
+        Answers in every status, ``deleting`` and ``deleted`` included, so it
+        is safe to poll.
 
         Returns:
-            The organization's public bootstrap status.
+            The organization's stored status and slug; ``bootstrapping``
+            with no slug while no organization record exists yet.
 
         Raises:
             httpx.HTTPStatusError: If the caller is unauthenticated or the
                 request fails.
         """  # noqa: DOC502
         response = self.request("GET", "/organizations/me/status")
-        return OrganizationBootstrapStatus.model_validate(response)
+        return OrganizationStatusResponse.model_validate(response)
 
     def list_organization_members(self) -> list[OrganizationMember]:
         """List the members of the caller's organization.
@@ -1640,20 +1642,22 @@ class AsyncPragmaClient(BaseClient):
         response = await self.request("GET", "/organizations/me")
         return Organization.model_validate(response)
 
-    async def get_current_organization_status(self) -> OrganizationBootstrapStatus:
-        """Get the bootstrap status of the caller's organization.
+    async def get_current_organization_status(self) -> OrganizationStatusResponse:
+        """Get the status of the caller's organization.
 
-        Safe to poll while the organization is still bootstrapping.
+        Answers in every status, ``deleting`` and ``deleted`` included, so it
+        is safe to poll.
 
         Returns:
-            The organization's public bootstrap status.
+            The organization's stored status and slug; ``bootstrapping``
+            with no slug while no organization record exists yet.
 
         Raises:
             httpx.HTTPStatusError: If the caller is unauthenticated or the
                 request fails.
         """  # noqa: DOC502
         response = await self.request("GET", "/organizations/me/status")
-        return OrganizationBootstrapStatus.model_validate(response)
+        return OrganizationStatusResponse.model_validate(response)
 
     async def list_organization_members(self) -> list[OrganizationMember]:
         """List the members of the caller's organization.
