@@ -263,11 +263,16 @@ class OrganizationStatusResponse(BaseModel):
             no organization record exists yet.
         bootstrap_error: Why setting up the organization failed, set only
             when status is ``BOOTSTRAP_FAILED``; None in every other status.
+        blockers: Resources the organization's deletion waits for, each
+            with the command that retries its teardown and the command that
+            abandons it; empty unless status is ``DELETING``, and empty
+            while deletion waits only on platform teardown.
     """
 
     status: OrganizationStatus
     slug: str | None = None
     bootstrap_error: str | None = None
+    blockers: list[Blocker] = PydanticField(default_factory=list)
 
 
 class OrganizationMember(BaseModel):
