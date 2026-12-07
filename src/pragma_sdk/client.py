@@ -856,8 +856,10 @@ class PragmaClient(BaseClient):
         is safe to poll.
 
         Returns:
-            The organization's stored status and slug; ``bootstrapping``
-            with no slug while no organization record exists yet.
+            The organization's stored status and slug, with the reason
+            setting it up failed under ``bootstrap_failed``;
+            ``bootstrapping`` with no slug while no organization record
+            exists yet.
 
         Raises:
             httpx.HTTPStatusError: If the caller is unauthenticated or the
@@ -1649,8 +1651,10 @@ class AsyncPragmaClient(BaseClient):
         is safe to poll.
 
         Returns:
-            The organization's stored status and slug; ``bootstrapping``
-            with no slug while no organization record exists yet.
+            The organization's stored status and slug, with the reason
+            setting it up failed under ``bootstrap_failed``;
+            ``bootstrapping`` with no slug while no organization record
+            exists yet.
 
         Raises:
             httpx.HTTPStatusError: If the caller is unauthenticated or the
