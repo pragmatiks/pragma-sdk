@@ -254,17 +254,20 @@ class Organization(BaseModel):
 
 
 class OrganizationStatusResponse(BaseModel):
-    """Stored status of the caller's organization, with its slug.
+    """Stored status of the caller's organization, with its slug and bootstrap error.
 
     Attributes:
         status: Lifecycle status of the organization; ``BOOTSTRAPPING``
             while no organization record exists yet.
         slug: URL-friendly identifier for the organization, or None while
             no organization record exists yet.
+        bootstrap_error: Why setting up the organization failed, set only
+            when status is ``BOOTSTRAP_FAILED``; None in every other status.
     """
 
     status: OrganizationStatus
     slug: str | None = None
+    bootstrap_error: str | None = None
 
 
 class OrganizationMember(BaseModel):
