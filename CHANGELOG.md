@@ -1,3 +1,11 @@
+## v38.0.0 (2026-12-07)
+
+### Feat
+
+- delete an organization and poll its status (PRA-521)
+- report why an organization bootstrap failed (PRA-518)
+- report the stored organization status and slug (PRA-517)
+
 ## v37.0.0 (2026-12-06)
 
 ### BREAKING CHANGE
