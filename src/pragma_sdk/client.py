@@ -857,7 +857,8 @@ class PragmaClient(BaseClient):
 
         Returns:
             The organization's stored status and slug, with the reason
-            setting it up failed under ``bootstrap_failed``;
+            setting it up failed under ``bootstrap_failed`` and the
+            resources deletion waits for under ``deleting``;
             ``bootstrapping`` with no slug while no organization record
             exists yet.
 
@@ -867,6 +868,28 @@ class PragmaClient(BaseClient):
         """  # noqa: DOC502
         response = self.request("GET", "/organizations/me/status")
         return OrganizationStatusResponse.model_validate(response)
+
+    def delete_organization(self, slug: str) -> None:
+        """Delete the caller's organization, with every project, resource and provider installation in it.
+
+        Only an organization admin can delete it, and only once it is
+        ``ready`` or ``bootstrap_failed``. Deletion cannot be cancelled: the
+        organization is ``deleting`` once this returns, and
+        :meth:`get_current_organization_status` reports what it waits for
+        until it is ``deleted``.
+
+        Args:
+            slug: The organization's slug, confirming which organization is
+                deleted.
+
+        Raises:
+            httpx.HTTPStatusError: 400 when ``slug`` is not the
+                organization's slug, 403 for a caller who is not an
+                organization admin, 409 while the organization is still
+                being set up or is already being deleted, 410 once it is
+                deleted, or any other failed request.
+        """  # noqa: DOC502
+        self.request("DELETE", "/organizations/me", json_data={"slug": slug})
 
     def list_organization_members(self) -> list[OrganizationMember]:
         """List the members of the caller's organization.
@@ -1652,7 +1675,8 @@ class AsyncPragmaClient(BaseClient):
 
         Returns:
             The organization's stored status and slug, with the reason
-            setting it up failed under ``bootstrap_failed``;
+            setting it up failed under ``bootstrap_failed`` and the
+            resources deletion waits for under ``deleting``;
             ``bootstrapping`` with no slug while no organization record
             exists yet.
 
@@ -1662,6 +1686,28 @@ class AsyncPragmaClient(BaseClient):
         """  # noqa: DOC502
         response = await self.request("GET", "/organizations/me/status")
         return OrganizationStatusResponse.model_validate(response)
+
+    async def delete_organization(self, slug: str) -> None:
+        """Delete the caller's organization, with every project, resource and provider installation in it.
+
+        Only an organization admin can delete it, and only once it is
+        ``ready`` or ``bootstrap_failed``. Deletion cannot be cancelled: the
+        organization is ``deleting`` once this returns, and
+        :meth:`get_current_organization_status` reports what it waits for
+        until it is ``deleted``.
+
+        Args:
+            slug: The organization's slug, confirming which organization is
+                deleted.
+
+        Raises:
+            httpx.HTTPStatusError: 400 when ``slug`` is not the
+                organization's slug, 403 for a caller who is not an
+                organization admin, 409 while the organization is still
+                being set up or is already being deleted, 410 once it is
+                deleted, or any other failed request.
+        """  # noqa: DOC502
+        await self.request("DELETE", "/organizations/me", json_data={"slug": slug})
 
     async def list_organization_members(self) -> list[OrganizationMember]:
         """List the members of the caller's organization.
