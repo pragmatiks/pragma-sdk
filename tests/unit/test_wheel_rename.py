@@ -9,9 +9,15 @@ from collections.abc import Callable
 import pytest
 
 from pragma_sdk.exceptions import WheelExpansionLimitError
-from pragma_sdk.wheel import MAXIMUM_WHEEL_BYTES, READ_CHUNK_SIZE, DistInfoFiles
+from pragma_sdk.wheel import READ_CHUNK_SIZE, DistInfoFiles, ExpansionBudget
 from pragma_sdk.wheel_names import WheelNames
-from pragma_sdk.wheel_rename import WheelRename, build_wheel_rename, log_path_not_removed, write_renamed_wheel
+from pragma_sdk.wheel_rename import (
+    WheelRename,
+    build_wheel_rename,
+    log_path_not_removed,
+    write_renamed_wheel,
+    write_renamed_wheel_within_budget,
+)
 
 
 WHEEL_NAME = "postgresql-1.0.0-py3-none-any.whl"
@@ -62,6 +68,9 @@ RENAMED_RECORD = (
     b"fubar_postgresql-1.0.0.dist-info/RECORD,,\n"
 )
 """``RECORD`` of the renamed wheel, digests computed independently of the code under test."""
+
+LIMIT_BYTES = 2 * READ_CHUNK_SIZE
+"""Limit of the budget the too-large tests write under, two read chunks so a member can pass it at its second chunk."""
 
 
 def test_wheel_without_provider_entry_point_is_not_renamed():
@@ -218,14 +227,14 @@ def test_members_colliding_once_renamed_are_refused(build_wheel: Callable[..., i
 def test_renamed_metadata_past_limit_is_too_large(build_wheel: Callable[..., io.BytesIO]):
     """A renamed METADATA larger than the expansion limit is refused at that METADATA."""
     rename = WheelRename(
-        source_dist_info_directory=DIST_INFO_DIRECTORY, names=RENAMED_NAMES, metadata=bytes(MAXIMUM_WHEEL_BYTES + 1)
+        source_dist_info_directory=DIST_INFO_DIRECTORY, names=RENAMED_NAMES, metadata=bytes(LIMIT_BYTES + 1)
     )
 
     with (
         zipfile.ZipFile(build_wheel([(f"{DIST_INFO_DIRECTORY}/METADATA", METADATA)])) as source,
         pytest.raises(WheelExpansionLimitError) as error_info,
     ):
-        write_renamed_wheel(source, WHEEL_NAME, rename, io.BytesIO())
+        write_renamed_wheel_within_budget(source, WHEEL_NAME, rename, io.BytesIO(), ExpansionBudget(LIMIT_BYTES))
 
     assert error_info.value.member_name == f"{RENAMED_NAMES.dist_info_directory}/METADATA"
 
@@ -233,14 +242,14 @@ def test_renamed_metadata_past_limit_is_too_large(build_wheel: Callable[..., io.
 def test_renamed_record_passing_limit_is_too_large(build_wheel: Callable[..., io.BytesIO]):
     """A RECORD that takes the renamed wheel past the expansion limit is refused at that RECORD."""
     rename = WheelRename(
-        source_dist_info_directory=DIST_INFO_DIRECTORY, names=RENAMED_NAMES, metadata=bytes(MAXIMUM_WHEEL_BYTES)
+        source_dist_info_directory=DIST_INFO_DIRECTORY, names=RENAMED_NAMES, metadata=bytes(LIMIT_BYTES)
     )
 
     with (
         zipfile.ZipFile(build_wheel([(f"{DIST_INFO_DIRECTORY}/METADATA", METADATA)])) as source,
         pytest.raises(WheelExpansionLimitError) as error_info,
     ):
-        write_renamed_wheel(source, WHEEL_NAME, rename, io.BytesIO())
+        write_renamed_wheel_within_budget(source, WHEEL_NAME, rename, io.BytesIO(), ExpansionBudget(LIMIT_BYTES))
 
     assert error_info.value.member_name == f"{RENAMED_NAMES.dist_info_directory}/RECORD"
 
@@ -250,7 +259,7 @@ def test_member_passing_limit_after_first_chunk_is_too_large(build_wheel: Callab
     rename = WheelRename(
         source_dist_info_directory=DIST_INFO_DIRECTORY,
         names=RENAMED_NAMES,
-        metadata=bytes(MAXIMUM_WHEEL_BYTES - READ_CHUNK_SIZE),
+        metadata=bytes(LIMIT_BYTES - READ_CHUNK_SIZE),
     )
     source_file = build_wheel([
         (f"{DIST_INFO_DIRECTORY}/METADATA", METADATA),
@@ -258,7 +267,7 @@ def test_member_passing_limit_after_first_chunk_is_too_large(build_wheel: Callab
     ])
 
     with zipfile.ZipFile(source_file) as source, pytest.raises(WheelExpansionLimitError) as error_info:
-        write_renamed_wheel(source, WHEEL_NAME, rename, io.BytesIO())
+        write_renamed_wheel_within_budget(source, WHEEL_NAME, rename, io.BytesIO(), ExpansionBudget(LIMIT_BYTES))
 
     assert error_info.value.member_name == "postgresql/data.bin"
 
