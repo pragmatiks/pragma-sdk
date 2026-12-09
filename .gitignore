@@ -11,6 +11,7 @@ build/
 .mypy_cache/
 *.egg
 .coverage
+.coverage.*
 
 # Claude Code local settings (per-machine, not committed)
 .claude/settings.local.json

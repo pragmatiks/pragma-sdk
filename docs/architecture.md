@@ -1,11 +1,15 @@
 # Architecture
 
-Module map, wheel contract, features, dependencies and code patterns of `pragmatiks-sdk`. The host protocol is in `protocol.md`.
+Module map, wheel contract, features, dependencies and code patterns of `pragmatiks-sdk`. The host protocol is in `protocol.md`, the test layers in `testing.md`.
 
 ## Module map
 
 ```
 pragma-sdk/
+├── conftest.py            # Size marker per test layer, the layer guard and the run ceiling
+├── tests/
+│   ├── unit/              # `small` tests of pure decisions, `test_<module>.py` mirroring `src/pragma_sdk`
+│   └── integration/       # `medium` tests of in-process I/O on local OS resources, mirrored the same way
 └── src/pragma_sdk/
     ├── client.py          # PragmaClient (sync) and AsyncPragmaClient
     ├── client_log_follow.py  # Followed log stream events and the server-sent event parser behind `follow_logs`

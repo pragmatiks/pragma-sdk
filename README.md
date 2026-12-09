@@ -380,6 +380,9 @@ mise run format
 
 # Type check and lint
 mise run check
+
+# Run the unit and integration tests
+mise run test
 ```
 
 ## License
