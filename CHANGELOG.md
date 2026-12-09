@@ -1,3 +1,9 @@
+## v38.1.1 (2026-12-09)
+
+### Refactor
+
+- read the wheel refusals and write the renamed wheel within a given expansion budget behind the unchanged public functions (PRA-987)
+
 ## v38.1.0 (2026-12-09)
 
 ### Feat
