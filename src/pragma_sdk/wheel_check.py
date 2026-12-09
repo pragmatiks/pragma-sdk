@@ -78,9 +78,47 @@ def read_wheel_refusal(
         Why the wheel is refused, or ``None`` when it stays within the limits
         and its ``.dist-info`` matches the declaration.
     """
+    return read_wheel_refusal_within_budget(
+        wheel_file,
+        wheel_name,
+        declared_dist_info_directory,
+        declared_dist_info_sha256,
+        ExpansionBudget(MAXIMUM_WHEEL_BYTES),
+    )
+
+
+def read_wheel_refusal_within_budget(
+    wheel_file: BinaryIO,
+    wheel_name: str,
+    declared_dist_info_directory: str,
+    declared_dist_info_sha256: str,
+    budget: ExpansionBudget,
+) -> DistInfoRefusal | None:
+    """Read why a whole wheel is refused, its expansion pass counted against a budget.
+
+    Reads the wheel as :func:`read_wheel_refusal` describes, except that
+    every member is decompressed against ``budget``. The ``.dist-info`` is
+    still compared as :func:`read_dist_info_refusal` describes, under a
+    budget of its own of :data:`~pragma_sdk.wheel.MAXIMUM_WHEEL_BYTES`, not
+    against ``budget``.
+
+    Args:
+        wheel_file: The wheel file, opened in binary mode and seekable. It
+            is left at its start on every return.
+        wheel_name: The wheel's file name, for error messages.
+        declared_dist_info_directory: Declared ``.dist-info`` directory name.
+        declared_dist_info_sha256: Declared digest, as
+            :func:`compute_dist_info_sha256` computes it.
+        budget: Budget the expansion pass counts every member's decompressed
+            bytes against; a wheel passing it is ``wheel_too_large``.
+
+    Returns:
+        Why the wheel is refused, or ``None`` when it stays within the
+        budgets and its ``.dist-info`` matches the declaration.
+    """
     try:
         with open_wheel_archive(wheel_file, wheel_name) as archive:
-            require_wheel_within_expansion_limit(archive, wheel_name)
+            require_wheel_within_budget(archive, wheel_name, budget)
             return read_dist_info_refusal(archive, wheel_name, declared_dist_info_directory, declared_dist_info_sha256)
     except WheelExpansionLimitError as error:
         return DistInfoRefusal(reason=DistInfoRefusalReason.WHEEL_TOO_LARGE, error=error)
@@ -101,8 +139,21 @@ def require_wheel_within_expansion_limit(archive: zipfile.ZipFile, wheel_name: s
         WheelExpansionLimitError: When the members decompress past the limit.
         zipfile.BadZipFile: When a member cannot be read.
     """  # noqa: DOC502
-    budget = ExpansionBudget(MAXIMUM_WHEEL_BYTES)
+    require_wheel_within_budget(archive, wheel_name, ExpansionBudget(MAXIMUM_WHEEL_BYTES))
 
+
+def require_wheel_within_budget(archive: zipfile.ZipFile, wheel_name: str, budget: ExpansionBudget) -> None:
+    """Refuse a wheel whose members together decompress past a budget.
+
+    Args:
+        archive: The open wheel archive.
+        wheel_name: The wheel's file name, for error messages.
+        budget: Budget every member's decompressed bytes count against.
+
+    Raises:
+        WheelExpansionLimitError: When the members decompress past the budget.
+        zipfile.BadZipFile: When a member cannot be read.
+    """  # noqa: DOC502
     for member in archive.infolist():
         collections.deque(stream_archive_member_within_budget(archive, wheel_name, member, budget), maxlen=0)
 
@@ -137,8 +188,42 @@ def read_dist_info_refusal(
         Why the wheel is refused, or ``None`` when its ``.dist-info`` matches
         the declaration.
     """
+    return read_dist_info_refusal_within_budget(
+        archive,
+        wheel_name,
+        declared_dist_info_directory,
+        declared_dist_info_sha256,
+        ExpansionBudget(MAXIMUM_WHEEL_BYTES),
+    )
+
+
+def read_dist_info_refusal_within_budget(
+    archive: zipfile.ZipFile,
+    wheel_name: str,
+    declared_dist_info_directory: str,
+    declared_dist_info_sha256: str,
+    budget: ExpansionBudget,
+) -> DistInfoRefusal | None:
+    """Read why a wheel's ``.dist-info`` is refused, its files counted against a budget.
+
+    Reads and compares the ``.dist-info`` as :func:`read_dist_info_refusal`
+    describes, except that its files are decompressed against ``budget``;
+    files passing it are ``wheel_too_large``.
+
+    Args:
+        archive: The open wheel archive.
+        wheel_name: The wheel's file name, for error messages.
+        declared_dist_info_directory: Declared ``.dist-info`` directory name.
+        declared_dist_info_sha256: Declared digest, as
+            :func:`compute_dist_info_sha256` computes it.
+        budget: Budget the ``.dist-info`` files' decompressed bytes count against.
+
+    Returns:
+        Why the wheel is refused, or ``None`` when its ``.dist-info`` matches
+        the declaration.
+    """
     try:
-        dist_info_files = read_dist_info_files(archive, wheel_name, ExpansionBudget(MAXIMUM_WHEEL_BYTES))
+        dist_info_files = read_dist_info_files(archive, wheel_name, budget)
     except WheelExpansionLimitError as error:
         return DistInfoRefusal(reason=DistInfoRefusalReason.WHEEL_TOO_LARGE, error=error)
     except (zipfile.BadZipFile, ValueError) as error:
