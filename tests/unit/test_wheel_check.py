@@ -6,13 +6,14 @@ import zipfile
 from collections.abc import Callable
 
 from pragma_sdk.exceptions import WheelExpansionLimitError
-from pragma_sdk.wheel import MAXIMUM_WHEEL_BYTES, WHEEL_TOO_LARGE_MESSAGE
+from pragma_sdk.wheel import ExpansionBudget
 from pragma_sdk.wheel_check import (
     DistInfoRefusal,
     DistInfoRefusalReason,
     compute_dist_info_sha256,
-    read_dist_info_refusal,
+    read_dist_info_refusal_within_budget,
     read_wheel_refusal,
+    read_wheel_refusal_within_budget,
 )
 
 
@@ -41,6 +42,9 @@ DIST_INFO_SHA256 = hashlib.sha256(
 
 DIST_INFO_MEMBERS = ((METADATA_PATH, METADATA), (ENTRY_POINTS_PATH, ENTRY_POINTS))
 """The wheel's ``.dist-info`` members with their contents."""
+
+LIMIT_BYTES = 1024 * 1024
+"""Limit of the budget the too-large tests read under, the smallest the refusal message names in whole MiB."""
 
 
 def test_wheel_matching_its_declaration_is_accepted(build_wheel: Callable[..., io.BytesIO]):
@@ -74,20 +78,22 @@ def test_wheel_with_other_dist_info_files_is_refused(build_wheel: Callable[..., 
 
 def test_wheel_expanding_past_limit_together_is_too_large(build_wheel: Callable[..., io.BytesIO]):
     """Members that together decompress past the limit make the wheel too large, at the member passing it."""
-    half_limit = bytes(MAXIMUM_WHEEL_BYTES // 2 + 1)
+    half_limit = bytes(LIMIT_BYTES // 2 + 1)
     wheel_file = build_wheel([
         *DIST_INFO_MEMBERS,
         ("postgresql/first.bin", half_limit),
         ("postgresql/second.bin", half_limit),
     ])
 
-    refusal = read_wheel_refusal(wheel_file, WHEEL_NAME, DIST_INFO_DIRECTORY, DIST_INFO_SHA256)
+    refusal = read_wheel_refusal_within_budget(
+        wheel_file, WHEEL_NAME, DIST_INFO_DIRECTORY, DIST_INFO_SHA256, ExpansionBudget(LIMIT_BYTES)
+    )
 
     assert refusal is not None
     assert refusal.reason == DistInfoRefusalReason.WHEEL_TOO_LARGE
     assert isinstance(refusal.error, WheelExpansionLimitError)
     assert refusal.error.member_name == "postgresql/second.bin"
-    assert str(refusal.error) == WHEEL_TOO_LARGE_MESSAGE
+    assert str(refusal.error) == "The wheel expands to more than 1 MiB. Reduce its size and publish it again."
 
 
 def test_wheel_with_member_compressed_with_bzip2_is_unreadable(build_wheel: Callable[..., io.BytesIO]):
@@ -118,10 +124,12 @@ def test_wheel_with_repeated_member_name_is_unreadable(build_wheel: Callable[...
 
 def test_dist_info_files_expanding_past_limit_are_too_large(build_wheel: Callable[..., io.BytesIO]):
     """A .dist-info whose files decompress past their own budget is refused as too large."""
-    wheel_file = build_wheel([(METADATA_PATH, bytes(MAXIMUM_WHEEL_BYTES + 1))])
+    wheel_file = build_wheel([(METADATA_PATH, bytes(LIMIT_BYTES + 1))])
 
     with zipfile.ZipFile(wheel_file) as archive:
-        refusal = read_dist_info_refusal(archive, WHEEL_NAME, DIST_INFO_DIRECTORY, DIST_INFO_SHA256)
+        refusal = read_dist_info_refusal_within_budget(
+            archive, WHEEL_NAME, DIST_INFO_DIRECTORY, DIST_INFO_SHA256, ExpansionBudget(LIMIT_BYTES)
+        )
 
     assert refusal is not None
     assert refusal.reason == DistInfoRefusalReason.WHEEL_TOO_LARGE
