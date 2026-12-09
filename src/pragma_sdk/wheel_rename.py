@@ -550,6 +550,38 @@ def write_renamed_wheel(
             :func:`~pragma_sdk.wheel.stream_archive_member` describes, its
             compression method included.
     """  # noqa: DOC502
+    write_renamed_wheel_within_budget(source, wheel_name, rename, renamed_file, ExpansionBudget(MAXIMUM_WHEEL_BYTES))
+
+
+def write_renamed_wheel_within_budget(
+    source: zipfile.ZipFile,
+    wheel_name: str,
+    rename: WheelRename,
+    renamed_file: IO[bytes],
+    budget: ExpansionBudget,
+) -> None:
+    """Write the renamed wheel of an open source wheel into a file, its members counted against a budget.
+
+    Writes the renamed wheel as :func:`write_renamed_wheel` describes,
+    except that every member of the renamed wheel, its ``METADATA`` and
+    ``RECORD`` included, counts against ``budget``.
+
+    Args:
+        source: The open source wheel.
+        wheel_name: The source wheel's file name, for error messages.
+        rename: How the wheel is renamed.
+        renamed_file: Seekable, empty binary file the renamed wheel is written to.
+        budget: Budget the renamed wheel's decompressed bytes count against.
+
+    Raises:
+        ValueError: When two members would carry the same name in the
+            renamed wheel.
+        WheelExpansionLimitError: When the renamed wheel's members
+            decompress past ``budget``.
+        zipfile.BadZipFile: When a member cannot be read, as
+            :func:`~pragma_sdk.wheel.stream_archive_member` describes, its
+            compression method included.
+    """  # noqa: DOC502
     source_dist_info_directory = rename.source_dist_info_directory
     source_data_directory = f"{source_dist_info_directory.removesuffix('.dist-info')}.data"
     source_metadata_path = f"{source_dist_info_directory}/METADATA"
@@ -567,7 +599,6 @@ def write_renamed_wheel(
         source_data_directory: renamed_data_directory,
     }
 
-    budget = ExpansionBudget(MAXIMUM_WHEEL_BYTES)
     record_rows: list[tuple[str, str, str]] = []
     written_names: set[str] = set()
 
