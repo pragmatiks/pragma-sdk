@@ -1,12 +1,14 @@
-"""Fixtures of the unit tests: wheel archives built in memory."""
+"""Fixtures of the unit tests: wheel archives built in memory, and the parts of a gear resource type."""
 
 import io
 import warnings
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Coroutine, Sequence
+from typing import Any
 
 import pytest
 
+from pragma_sdk.models import Config, ImmutableField, Outputs, Resource
 from pragma_sdk.wheel_central_directory import (
     END_RECORD,
     END_RECORD_SIGNATURE,
@@ -14,6 +16,25 @@ from pragma_sdk.wheel_central_directory import (
     ZIP64_END_RECORD_SIGNATURE,
     ZIP64_LOCATOR,
     ZIP64_LOCATOR_SIGNATURE,
+)
+
+
+GearConfig = type(
+    "GearConfig",
+    (Config,),
+    {
+        "__doc__": "Configuration of a gear.\n\nAttributes:\n    teeth: Number of teeth.",
+        "__annotations__": {"teeth": ImmutableField[int]},
+    },
+)
+
+GearOutputs = type(
+    "GearOutputs",
+    (Outputs,),
+    {
+        "__doc__": "Outputs of a gear.\n\nAttributes:\n    ratio: Gear ratio.",
+        "__annotations__": {"ratio": float},
+    },
 )
 
 
@@ -115,3 +136,31 @@ def build_zip64_archive(build_end_record: Callable[[int], bytes]) -> Callable[..
         return io.BytesIO(zip64_end_record + locator + build_end_record(0xFFFFFFFF))
 
     return build
+
+
+@pytest.fixture
+def gear_resource_base() -> type[Resource]:
+    """Provide the Resource base of gears, configured by their teeth and putting out their ratio.
+
+    Returns:
+        ``Resource`` parametrized with the gear's Config and Outputs classes.
+    """
+    return Resource[GearConfig, GearOutputs]
+
+
+@pytest.fixture
+def observe_gear() -> Callable[[Resource], Coroutine[Any, Any, None]]:
+    """Provide an ``on_observe`` reporting no external gear.
+
+    Returns:
+        The coroutine function.
+    """
+
+    async def observe(gear: Resource) -> None:
+        """Report no external gear.
+
+        Args:
+            gear: The gear.
+        """
+
+    return observe
