@@ -44,7 +44,7 @@ The unit run fails past 30 s of wall clock and the integration run past 120 s (`
 
 ## Stays untested
 
-Every source file under `src/pragma_sdk/` without a test file of its own, other than the packages' `__init__.py` files, which only re-export, with the reason and its covering tests. A file that gains a test file leaves this list in the same pull request. No check enforces this list yet: `mise run check:test-files` checks scripts and orphaned test files only.
+Every source file under `src/pragma_sdk/` without a test file of its own, other than the packages' `__init__.py` files, which only re-export, with the reason and its covering tests. A file that gains a test file leaves this list in the same pull request. `mise run check:test-files` does not read this list: it checks scripts and orphaned test files only.
 
 * **`declaration/settings.py`:** wiring around pydantic-settings' `BaseSettings`, which owns its one decision: `PRAGMA_PROVIDER_DISTRIBUTION` is required. No test here runs `load_provider_settings`, since setting the variable would patch the environment; the host sets it for every worker and introspection run.
 * **`introspection/__main__.py`:** wiring around `introspection/report.py`, tested in `tests/unit/introspection/test_report.py`. It reads the output path from the command line and the provider from the environment, and writes the report to disk.
