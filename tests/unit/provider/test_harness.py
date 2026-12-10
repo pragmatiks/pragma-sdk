@@ -126,7 +126,7 @@ Gauge = type(
     "Gauge",
     (Resource[GaugeConfig, GaugeOutputs],),
     {
-        "__doc__": "A gauge reading its configured level, absent at level 0; every method refuses a negative level.",
+        "__doc__": "A gauge reading its level, absent at level 0; create, update and observe refuse a negative level.",
         "resource": "gauge",
         "on_create": build_gauge,
         "on_update": build_gauge,
