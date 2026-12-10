@@ -83,10 +83,6 @@ def declared_provider(
 ) -> DeclaredProvider:
     """Provide a provider declaring a gear, implementing every capability, and a computed bin implementing none.
 
-    Args:
-        gear_resource_base: Resource base of the gear.
-        observe_gear: The gear's ``on_observe``.
-
     Returns:
         The provider, its resource types out of name order.
     """
