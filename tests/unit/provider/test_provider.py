@@ -145,7 +145,7 @@ def test_resource_name_registered_twice_is_refused(
         provider.resource("gear")(spare_gear_class)
 
 
-def test_deadline_in_range_is_none_or_whole_seconds_up_to_maximum():
+def test_deadline_in_range_accepts_whole_seconds_up_to_maximum():
     """An operation deadline is accepted when it is None or an int from 1 to the maximum, never a bool."""
     values = [None, True, 60.0, "60", 0, 1, 3600, 3601]
 
