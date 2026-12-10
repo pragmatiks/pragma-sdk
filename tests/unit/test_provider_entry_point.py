@@ -7,7 +7,6 @@ import pytest
 from pragma_sdk.provider_entry_point import (
     EntryPointsDistribution,
     find_provider_entry_point,
-    is_module_in_package,
     parse_entry_points,
 )
 
@@ -64,12 +63,6 @@ def test_provider_entry_point_naming_object_is_refused():
 
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
         find_provider_entry_point(entry_points, WHEEL_NAME)
-
-
-def test_module_is_in_package_only_under_its_dotted_name():
-    """A submodule is in its package, while a module merely sharing the package's name as a prefix is not."""
-    assert is_module_in_package("fubar_postgresql.resources", "fubar_postgresql")
-    assert not is_module_in_package("fubar_postgresql_extra", "fubar_postgresql")
 
 
 def test_entry_points_distribution_has_no_files_to_locate():

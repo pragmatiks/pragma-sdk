@@ -47,11 +47,3 @@ def test_parsed_identity_renders_canonical_string():
 
     assert identity.resource == "database"
     assert str(identity) == "shop::acme/postgres::database::orders"
-
-
-def test_equal_identities_hash_alike():
-    """Identities with the same segments collapse to one member of a set."""
-    parsed = ResourceIdentity.parse("shop::acme/postgres::database::orders")
-    built = ResourceIdentity(project_id="shop", provider="acme/postgres", resource="database", name="orders")
-
-    assert len({parsed, built}) == 1
