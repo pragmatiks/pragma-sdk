@@ -1,3 +1,10 @@
+## v38.1.3 (2026-12-10)
+
+### Refactor
+
+- **client**: build the waited resource's identity once (PRA-987)
+- **client**: extract the resource wait decisions (PRA-987)
+
 ## v38.1.2 (2026-12-10)
 
 ### Refactor
