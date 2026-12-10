@@ -2010,6 +2010,100 @@ def raise_if_resource_deleted(resource_id: str, payload: dict[str, Any]) -> None
         raise ResourceDeletedError(resource_id=resource_id, resource_data=payload)
 
 
+def decide_resource_wait(
+    resource_id: str,
+    payload: dict[str, Any],
+    target: LifecycleState,
+    *,
+    timeout: float | None,
+    deadline: float | None,
+    now: float,
+) -> bool:
+    """Decide where a wait for ``target`` stands after one poll of the resource.
+
+    A poll that reports ``target`` ends the wait, even past the deadline.
+
+    Args:
+        resource_id: Fully-qualified identity of the polled resource.
+        payload: Resource record returned by the poll.
+        target: Lifecycle state that ends the wait.
+        timeout: Waiting budget the caller gave, named in the timeout message.
+        deadline: Deadline from :func:`compute_deadline`, or None when the
+            wait never times out.
+        now: Current reading of the clock ``deadline`` is on.
+
+    Returns:
+        True when the payload reports ``target``; False when the wait polls
+        again.
+
+    Raises:
+        ResourceFailedError: If the payload reports the FAILED state.
+        TimeoutError: If ``deadline`` has passed and the payload reports
+            neither state.
+    """  # noqa: DOC502
+    if payload.get("lifecycle_state") == target.value:
+        return True
+
+    raise_if_resource_failed(resource_id, payload)
+
+    if deadline is not None and now >= deadline:
+        raise TimeoutError(f"Resource {resource_id} did not reach {target.name} within {timeout}s")
+
+    return False
+
+
+def decide_deactivation_wait(
+    resource_id: str,
+    payload: dict[str, Any],
+    *,
+    timeout: float | None,
+    deadline: float | None,
+    now: float,
+) -> bool:
+    """Decide where a wait for a deactivated resource stands after one poll.
+
+    A delete accepted while the resource deactivates takes it over, so it
+    ends DELETED instead of DRAFT.
+
+    Args:
+        resource_id: Fully-qualified identity of the polled resource.
+        payload: Resource record returned by the poll.
+        timeout: Waiting budget the caller gave, named in the timeout message.
+        deadline: Deadline from :func:`compute_deadline`, or None when the
+            wait never times out.
+        now: Current reading of the clock ``deadline`` is on.
+
+    Returns:
+        True when the payload reports DRAFT; False when the wait polls again.
+
+    Raises:
+        ResourceDeletedError: If the payload reports the DELETED state.
+        ResourceFailedError: If the payload reports the FAILED state.
+        TimeoutError: If ``deadline`` has passed and the payload reports none
+            of these states.
+    """  # noqa: DOC502
+    raise_if_resource_deleted(resource_id, payload)
+
+    return decide_resource_wait(resource_id, payload, LifecycleState.DRAFT, timeout=timeout, deadline=deadline, now=now)
+
+
+def is_resource_archived(status_code: int, observed: bool) -> bool:
+    """Tell whether a failed poll means the resource was archived during the wait.
+
+    A deleted resource is archived after its retention window and stops
+    resolving: a 404 after a successful poll of the same wait is that
+    archive, while a 404 before any successful poll is a failed lookup.
+
+    Args:
+        status_code: HTTP status of the failed poll.
+        observed: Whether an earlier poll of the wait returned the resource.
+
+    Returns:
+        True for a 404 after a successful poll.
+    """
+    return observed and status_code == httpx.codes.NOT_FOUND
+
+
 class ProjectResources:
     """Project-scoped resource operations for :class:`PragmaClient`.
 
@@ -2506,19 +2600,15 @@ class ProjectResources:
             TimeoutError: If the resource does not reach READY within ``timeout``.
         """  # noqa: DOC502
         deadline = compute_deadline(timeout, time.monotonic())
+        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
 
         while True:
             payload = self.get_resource(provider, resource, name)
 
-            if payload.get("lifecycle_state") == LifecycleState.READY.value:
+            if decide_resource_wait(
+                resource_id, payload, LifecycleState.READY, timeout=timeout, deadline=deadline, now=time.monotonic()
+            ):
                 return payload
-
-            raise_if_resource_failed(f"{self._project_id}::{provider}::{resource}::{name}", payload)
-
-            if deadline is not None and time.monotonic() >= deadline:
-                raise TimeoutError(
-                    f"Resource {self._project_id}::{provider}::{resource}::{name} did not reach READY within {timeout}s"
-                )
 
             time.sleep(poll_interval)
 
@@ -2563,20 +2653,14 @@ class ProjectResources:
             try:
                 payload = self.get_resource(provider, resource, name)
             except httpx.HTTPStatusError as error:
-                if observed and error.response.status_code == httpx.codes.NOT_FOUND:
+                if is_resource_archived(error.response.status_code, observed):
                     raise ResourceDeletedError(resource_id=resource_id) from error
                 raise
 
             observed = True
 
-            if payload.get("lifecycle_state") == LifecycleState.DRAFT.value:
+            if decide_deactivation_wait(resource_id, payload, timeout=timeout, deadline=deadline, now=time.monotonic()):
                 return payload
-
-            raise_if_resource_deleted(resource_id, payload)
-            raise_if_resource_failed(resource_id, payload)
-
-            if deadline is not None and time.monotonic() >= deadline:
-                raise TimeoutError(f"Resource {resource_id} did not reach DRAFT within {timeout}s")
 
             time.sleep(poll_interval)
 
@@ -2615,28 +2699,23 @@ class ProjectResources:
                 unknown, or if any poll fails for another reason.
         """  # noqa: DOC502
         deadline = compute_deadline(timeout, time.monotonic())
+        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
         observed = False
 
         while True:
             try:
                 payload = self.get_resource(provider, resource, name)
             except httpx.HTTPStatusError as error:
-                if observed and error.response.status_code == httpx.codes.NOT_FOUND:
+                if is_resource_archived(error.response.status_code, observed):
                     return
                 raise
 
             observed = True
 
-            if payload.get("lifecycle_state") == LifecycleState.DELETED.value:
+            if decide_resource_wait(
+                resource_id, payload, LifecycleState.DELETED, timeout=timeout, deadline=deadline, now=time.monotonic()
+            ):
                 return
-
-            raise_if_resource_failed(f"{self._project_id}::{provider}::{resource}::{name}", payload)
-
-            if deadline is not None and time.monotonic() >= deadline:
-                raise TimeoutError(
-                    f"Resource {self._project_id}::{provider}::{resource}::{name} "
-                    f"did not reach DELETED within {timeout}s"
-                )
 
             time.sleep(poll_interval)
 
@@ -3103,19 +3182,15 @@ class AsyncProjectResources:
         """  # noqa: DOC502
         loop = asyncio.get_running_loop()
         deadline = compute_deadline(timeout, loop.time())
+        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
 
         while True:
             payload = await self.get_resource(provider, resource, name)
 
-            if payload.get("lifecycle_state") == LifecycleState.READY.value:
+            if decide_resource_wait(
+                resource_id, payload, LifecycleState.READY, timeout=timeout, deadline=deadline, now=loop.time()
+            ):
                 return payload
-
-            raise_if_resource_failed(f"{self._project_id}::{provider}::{resource}::{name}", payload)
-
-            if deadline is not None and loop.time() >= deadline:
-                raise TimeoutError(
-                    f"Resource {self._project_id}::{provider}::{resource}::{name} did not reach READY within {timeout}s"
-                )
 
             await asyncio.sleep(poll_interval)
 
@@ -3161,20 +3236,14 @@ class AsyncProjectResources:
             try:
                 payload = await self.get_resource(provider, resource, name)
             except httpx.HTTPStatusError as error:
-                if observed and error.response.status_code == httpx.codes.NOT_FOUND:
+                if is_resource_archived(error.response.status_code, observed):
                     raise ResourceDeletedError(resource_id=resource_id) from error
                 raise
 
             observed = True
 
-            if payload.get("lifecycle_state") == LifecycleState.DRAFT.value:
+            if decide_deactivation_wait(resource_id, payload, timeout=timeout, deadline=deadline, now=loop.time()):
                 return payload
-
-            raise_if_resource_deleted(resource_id, payload)
-            raise_if_resource_failed(resource_id, payload)
-
-            if deadline is not None and loop.time() >= deadline:
-                raise TimeoutError(f"Resource {resource_id} did not reach DRAFT within {timeout}s")
 
             await asyncio.sleep(poll_interval)
 
@@ -3214,27 +3283,22 @@ class AsyncProjectResources:
         """  # noqa: DOC502
         loop = asyncio.get_running_loop()
         deadline = compute_deadline(timeout, loop.time())
+        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
         observed = False
 
         while True:
             try:
                 payload = await self.get_resource(provider, resource, name)
             except httpx.HTTPStatusError as error:
-                if observed and error.response.status_code == httpx.codes.NOT_FOUND:
+                if is_resource_archived(error.response.status_code, observed):
                     return
                 raise
 
             observed = True
 
-            if payload.get("lifecycle_state") == LifecycleState.DELETED.value:
+            if decide_resource_wait(
+                resource_id, payload, LifecycleState.DELETED, timeout=timeout, deadline=deadline, now=loop.time()
+            ):
                 return
-
-            raise_if_resource_failed(f"{self._project_id}::{provider}::{resource}::{name}", payload)
-
-            if deadline is not None and loop.time() >= deadline:
-                raise TimeoutError(
-                    f"Resource {self._project_id}::{provider}::{resource}::{name} "
-                    f"did not reach DELETED within {timeout}s"
-                )
 
             await asyncio.sleep(poll_interval)
