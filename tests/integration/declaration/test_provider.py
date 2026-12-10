@@ -22,43 +22,6 @@ type InstallDistribution = Callable[[str, str | None, Mapping[str, str]], None]
 ENTRY_POINTS = "[pragma.provider]\nwidgets = acme_widgets\n"
 """``entry_points.txt`` declaring the ``acme_widgets`` package as the ``widgets`` provider."""
 
-RESOURCE_MODULE = '''"""Resource types of a test provider."""
-
-from pragma_sdk import Config, Field, Outputs, Provider, Resource
-
-
-provider = Provider()
-
-
-class PartConfig(Config):
-    """Configuration of a part.
-
-    Attributes:
-        size: Size of the part.
-    """
-
-    size: Field[int]
-
-
-class PartOutputs(Outputs):
-    """Outputs of a part.
-
-    Attributes:
-        size: Size of the part.
-    """
-
-    size: int
-
-
-@provider.resource("{resource}")
-class {class_name}(Resource[PartConfig, PartOutputs]):
-    """A part."""
-{body}'''
-"""Source of a module registering one resource type, formatted with ``resource``, ``class_name`` and ``body``."""
-
-OBSERVED_BODY = "\n    async def on_observe(self) -> PartOutputs | None:\n        return None\n"
-"""Class body defining ``on_observe``."""
-
 COMPUTED_BODY = "\n    computed = True\n"
 """Class body declaring the resource type computed."""
 
@@ -76,31 +39,19 @@ VENDOR_IMPORTING_INIT = '"""The acme widgets provider."""\n\nfrom acme_vendor im
 """Source of a package ``__init__`` importing a resource type from the ``acme_vendor`` package."""
 
 
-def build_resource_module(resource: str, class_name: str, body: str) -> str:
-    """Build the source of a module registering one resource type.
-
-    Args:
-        resource: Resource type name the class registers.
-        class_name: Name of the resource class.
-        body: Class body after its docstring.
-
-    Returns:
-        The module source.
-    """
-    return RESOURCE_MODULE.format(resource=resource, class_name=class_name, body=body)
-
-
-def test_declared_provider_loads_resource_types_its_package_defines(install_distribution: InstallDistribution):
+def test_declared_provider_loads_resource_types_its_package_defines(
+    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+):
     """A provider loads the registered types its package and subpackages define, not imported or undecorated ones."""
     install_distribution(
-        "acme-vendor", None, {"acme_vendor/__init__.py": build_resource_module("sprocket", "Sprocket", OBSERVED_BODY)}
+        "acme-vendor", None, {"acme_vendor/__init__.py": build_resource_module("sprocket", "Sprocket")}
     )
     install_distribution(
         "acme-widgets",
         ENTRY_POINTS,
         {
             "acme_widgets/__init__.py": VENDOR_IMPORTING_INIT,
-            "acme_widgets/gears.py": build_resource_module("gear", "Gear", OBSERVED_BODY),
+            "acme_widgets/gears.py": build_resource_module("gear", "Gear"),
             "acme_widgets/spur.py": SPUR_GEAR_MODULE,
             "acme_widgets/storage/__init__.py": "",
             "acme_widgets/storage/bins.py": build_resource_module("bin", "Bin", COMPUTED_BODY),
@@ -151,11 +102,11 @@ def test_distribution_with_two_entry_points_is_refused(install_distribution: Ins
         load_declared_provider("acme-widgets")
 
 
-def test_entry_point_naming_module_is_refused(install_distribution: InstallDistribution):
+def test_entry_point_naming_module_is_refused(
+    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+):
     """An entry point naming a plain module instead of a package is refused."""
-    install_distribution(
-        "acme-widgets", ENTRY_POINTS, {"acme_widgets.py": build_resource_module("gear", "Gear", OBSERVED_BODY)}
-    )
+    install_distribution("acme-widgets", ENTRY_POINTS, {"acme_widgets.py": build_resource_module("gear", "Gear")})
     message = (
         "Entry point of 'acme-widgets' names module 'acme_widgets', not a package. "
         "Point the entry point at the package holding the @provider.resource() classes."
@@ -177,7 +128,9 @@ def test_package_without_resource_types_is_refused(install_distribution: Install
         load_declared_provider("acme-widgets")
 
 
-def test_unobserved_resource_type_of_package_is_raised(install_distribution: InstallDistribution):
+def test_unobserved_resource_type_of_package_is_raised(
+    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+):
     """A non-computed resource type the package defines without ``on_observe`` raises its own refusal."""
     install_distribution(
         "acme-widgets", ENTRY_POINTS, {"acme_widgets/__init__.py": build_resource_module("gear", "Gear", "")}
@@ -189,7 +142,9 @@ def test_unobserved_resource_type_of_package_is_raised(install_distribution: Ins
     assert (error_info.value.resource, error_info.value.module_name) == ("gear", "acme_widgets")
 
 
-def test_refused_resource_type_imported_from_outside_is_declaration_error(install_distribution: InstallDistribution):
+def test_refused_resource_type_imported_from_outside_is_declaration_error(
+    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+):
     """A refused resource type the package imports from another package is a declaration error naming its module."""
     install_distribution(
         "acme-vendor", None, {"acme_vendor/__init__.py": build_resource_module("sprocket", "Sprocket", "")}
@@ -205,15 +160,17 @@ def test_refused_resource_type_imported_from_outside_is_declaration_error(instal
         load_declared_provider("acme-widgets")
 
 
-def test_resource_name_registered_twice_is_refused(install_distribution: InstallDistribution):
+def test_resource_name_registered_twice_is_refused(
+    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+):
     """Two classes of the package registering one resource name through two providers are refused."""
     install_distribution(
         "acme-widgets",
         ENTRY_POINTS,
         {
             "acme_widgets/__init__.py": "",
-            "acme_widgets/gears.py": build_resource_module("gear", "Gear", OBSERVED_BODY),
-            "acme_widgets/spares.py": build_resource_module("gear", "Gear", OBSERVED_BODY),
+            "acme_widgets/gears.py": build_resource_module("gear", "Gear"),
+            "acme_widgets/spares.py": build_resource_module("gear", "Gear"),
         },
     )
     message = (
