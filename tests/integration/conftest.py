@@ -1,7 +1,9 @@
-"""Fixtures of the integration tests: wheel files written to disk."""
+"""Fixtures of the integration tests: wheel files on disk, and provider distributions on the import path."""
 
+import importlib
+import sys
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -33,3 +35,71 @@ def wheel_writer() -> Callable[[Path, Sequence[tuple[str, bytes]]], Path]:
         return wheel_path
 
     return write
+
+
+type InstallDistribution = Callable[[str, str | None, Mapping[str, str]], None]
+"""Installs a distribution from its name, its ``entry_points.txt`` text and the source of its modules."""
+
+
+@pytest.fixture
+def install_distribution(tmp_path: Path) -> Iterator[InstallDistribution]:
+    """Provide an installer of distributions into a directory appended to ``sys.path`` for the test.
+
+    On teardown ``sys.path`` is restored, the path importer cache forgets
+    every entry under the directory, every module under a top-level name an
+    installed distribution wrote leaves ``sys.modules`` and the import
+    caches are invalidated, so no later test sees an installed distribution
+    or its modules.
+
+    Args:
+        tmp_path: Directory of the test.
+
+    Yields:
+        A function installing a distribution, as
+        ``install(name, entry_points, modules)``.
+    """
+    site_directory = tmp_path / "site-packages"
+    site_directory.mkdir()
+    import_path = list(sys.path)
+    top_level_names: set[str] = set()
+
+    def install(name: str, entry_points: str | None, modules: Mapping[str, str]) -> None:
+        """Write a distribution's modules and its ``.dist-info`` metadata, then invalidate the import caches.
+
+        Args:
+            name: Lowercase distribution name, written to ``METADATA``; its version is ``1.0.0``.
+            entry_points: ``entry_points.txt`` text, or ``None`` to write no such file.
+            modules: Source of each module, keyed by its path relative to the
+                import path, such as ``acme_widgets/__init__.py``.
+        """
+        dist_info_directory = site_directory / f"{name.replace('-', '_')}-1.0.0.dist-info"
+        dist_info_directory.mkdir()
+        (dist_info_directory / "METADATA").write_text(
+            f"Metadata-Version: 2.4\nName: {name}\nVersion: 1.0.0\n", encoding="utf-8"
+        )
+
+        if entry_points is not None:
+            (dist_info_directory / "entry_points.txt").write_text(entry_points, encoding="utf-8")
+
+        for module_path, source in modules.items():
+            module_file = site_directory / module_path
+            module_file.parent.mkdir(parents=True, exist_ok=True)
+            module_file.write_text(source, encoding="utf-8")
+            top_level_names.add(Path(module_path).parts[0].removesuffix(".py"))
+
+        importlib.invalidate_caches()
+
+    sys.path.append(str(site_directory))
+
+    yield install
+
+    sys.path[:] = import_path
+
+    site_entries = [path_entry for path_entry in sys.path_importer_cache if path_entry.startswith(str(site_directory))]
+    for path_entry in site_entries:
+        del sys.path_importer_cache[path_entry]
+
+    for module_name in [module_name for module_name in sys.modules if module_name.partition(".")[0] in top_level_names]:
+        del sys.modules[module_name]
+
+    importlib.invalidate_caches()
