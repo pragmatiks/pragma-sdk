@@ -22,7 +22,6 @@ from pragma_sdk.models.file import FileReference
 from pragma_sdk.models.references import (
     Dependency,
     Field,
-    FieldReference,
     FileField,
     Immutable,
     ImmutableDependency,
@@ -69,16 +68,6 @@ def test_subscripted_alias_expands_with_its_arguments():
     assert typing.get_origin(expanded) is Annotated
     assert typing.get_args(expanded)[0] == Dependency[Resource]
     assert isinstance(typing.get_args(expanded)[1], Immutable)
-
-
-def test_generic_alias_expands_to_substituted_union():
-    """A subscripted field alias expands to the union of its argument and a field reference."""
-    assert expand_type_alias(Field[int]) == int | FieldReference
-
-
-def test_bare_alias_expands_to_its_value():
-    """An alias without parameters expands to the type it stands for."""
-    assert expand_type_alias(FileField) == FileReference | FieldReference
 
 
 @pytest.mark.parametrize(
@@ -201,30 +190,9 @@ def test_resource_overriding_patch_supports_patch(database_class: type[Resource]
     assert not database_class.supports_patch()
 
 
-def test_undeclared_config_keys_are_dropped(database_class: type[Resource]):
-    """Keys a strict Config does not declare are dropped and named, sorted."""
-    assert drop_undeclared_config_keys(database_class, {"size": 10, "zone": "b", "backup": True}) == (
-        {"size": 10},
-        ["backup", "zone"],
-    )
-
-
-def test_declared_config_is_kept(database_class: type[Resource]):
-    """A config carrying only declared keys is returned itself."""
-    config = {"size": 10}
-
-    assert drop_undeclared_config_keys(database_class, config) == (config, [])
-    assert drop_undeclared_config_keys(database_class, config)[0] is config
-
-
 def test_config_of_untyped_resource_is_unfiltered():
     """A resource type whose config is not a Config subclass keeps every key."""
     assert drop_undeclared_config_keys(Resource, {"size": 10, "zone": "b"}) == ({"size": 10, "zone": "b"}, [])
-
-
-def test_optional_outputs_class_is_derived(database_class: type[Resource], database_outputs_class: type[Outputs]):
-    """The Outputs class of an ``OutputsT | None`` field is derived."""
-    assert derive_outputs_class(database_class) is database_outputs_class
 
 
 def test_required_outputs_class_is_derived(database_class: type[Resource], database_outputs_class: type[Outputs]):

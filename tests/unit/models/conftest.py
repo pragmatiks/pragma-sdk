@@ -58,16 +58,3 @@ def database_class() -> type[Resource]:
         optional outputs are the database outputs class.
     """
     return Database
-
-
-@pytest.fixture
-def orders_database(database_class: type[Resource]) -> Resource:
-    """Provide the ``orders`` database of the ``shop`` project.
-
-    Args:
-        database_class: The database resource type.
-
-    Returns:
-        The database, sized 10 gigabytes.
-    """
-    return database_class(project_id="shop", name="orders", config={"size": 10})
