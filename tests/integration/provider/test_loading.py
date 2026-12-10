@@ -1,15 +1,12 @@
 """Integration tests of the catalog schemas loaded from a provider package installed under ``tmp_path``."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 
 from pragma_sdk.provider.loading import load_provider_schemas
 
 
-type InstallDistribution = Callable[[str, str | None, Mapping[str, str]], None]
-
-
 def test_provider_schemas_are_catalog_entries_of_its_resource_types(
-    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+    install_distribution: Callable[..., None], build_resource_module: Callable[..., str]
 ):
     """A provider package's resource types load as catalog entries under the given catalog name."""
     install_distribution(

@@ -3,7 +3,7 @@
 import importlib
 import importlib.metadata
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 
 import pytest
 
@@ -16,8 +16,6 @@ from pragma_sdk.declaration.provider import (
 from pragma_sdk.provider.discovery import DuplicateResourceTypeError
 from pragma_sdk.provider.provider import MissingObserveError
 
-
-type InstallDistribution = Callable[[str, str | None, Mapping[str, str]], None]
 
 ENTRY_POINTS = "[pragma.provider]\nwidgets = acme_widgets\n"
 """``entry_points.txt`` declaring the ``acme_widgets`` package as the ``widgets`` provider."""
@@ -40,7 +38,7 @@ VENDOR_IMPORTING_INIT = '"""The acme widgets provider."""\n\nfrom acme_vendor im
 
 
 def test_declared_provider_loads_resource_types_its_package_defines(
-    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+    install_distribution: Callable[..., None], build_resource_module: Callable[..., str]
 ):
     """A provider loads the registered types its package and subpackages define, not imported or undecorated ones."""
     install_distribution(
@@ -79,7 +77,7 @@ def test_uninstalled_distribution_is_refused():
         load_declared_provider("acme-absent")
 
 
-def test_distribution_without_entry_point_is_refused(install_distribution: InstallDistribution):
+def test_distribution_without_entry_point_is_refused(install_distribution: Callable[..., None]):
     """A distribution declaring no ``pragma.provider`` entry point is refused, telling what to declare."""
     install_distribution("acme-widgets", None, {})
     message = (
@@ -91,7 +89,7 @@ def test_distribution_without_entry_point_is_refused(install_distribution: Insta
         load_declared_provider("acme-widgets")
 
 
-def test_distribution_with_two_entry_points_is_refused(install_distribution: InstallDistribution):
+def test_distribution_with_two_entry_points_is_refused(install_distribution: Callable[..., None]):
     """A distribution declaring two ``pragma.provider`` entry points is refused, naming both."""
     install_distribution("acme-widgets", "[pragma.provider]\nwidgets = acme_widgets\ngadgets = acme_gadgets\n", {})
     message = (
@@ -103,7 +101,7 @@ def test_distribution_with_two_entry_points_is_refused(install_distribution: Ins
 
 
 def test_entry_point_naming_module_is_refused(
-    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+    install_distribution: Callable[..., None], build_resource_module: Callable[..., str]
 ):
     """An entry point naming a plain module instead of a package is refused."""
     install_distribution("acme-widgets", ENTRY_POINTS, {"acme_widgets.py": build_resource_module("gear", "Gear")})
@@ -116,7 +114,7 @@ def test_entry_point_naming_module_is_refused(
         load_declared_provider("acme-widgets")
 
 
-def test_package_without_resource_types_is_refused(install_distribution: InstallDistribution):
+def test_package_without_resource_types_is_refused(install_distribution: Callable[..., None]):
     """A package defining no resource type is refused."""
     install_distribution("acme-widgets", ENTRY_POINTS, {"acme_widgets/__init__.py": '"""No resource types."""\n'})
     message = (
@@ -129,7 +127,7 @@ def test_package_without_resource_types_is_refused(install_distribution: Install
 
 
 def test_unobserved_resource_type_of_package_is_raised(
-    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+    install_distribution: Callable[..., None], build_resource_module: Callable[..., str]
 ):
     """A non-computed resource type the package defines without ``on_observe`` raises its own refusal."""
     install_distribution(
@@ -143,7 +141,7 @@ def test_unobserved_resource_type_of_package_is_raised(
 
 
 def test_refused_resource_type_imported_from_outside_is_declaration_error(
-    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+    install_distribution: Callable[..., None], build_resource_module: Callable[..., str]
 ):
     """A refused resource type the package imports from another package is a declaration error naming its module."""
     install_distribution(
@@ -161,7 +159,7 @@ def test_refused_resource_type_imported_from_outside_is_declaration_error(
 
 
 def test_resource_name_registered_twice_is_refused(
-    install_distribution: InstallDistribution, build_resource_module: Callable[..., str]
+    install_distribution: Callable[..., None], build_resource_module: Callable[..., str]
 ):
     """Two classes of the package registering one resource name through two providers are refused."""
     install_distribution(
@@ -184,7 +182,7 @@ def test_resource_name_registered_twice_is_refused(
     assert error_info.value.resource_name == "gear"
 
 
-def test_package_catalog_names_are_keyed_by_declared_package(install_distribution: InstallDistribution):
+def test_package_catalog_names_are_keyed_by_declared_package(install_distribution: Callable[..., None]):
     """Each distribution's catalog name is keyed by the package its entry point names."""
     install_distribution("acme-widgets", ENTRY_POINTS, {})
     install_distribution("acme-gadgets", "[pragma.provider]\ngadgets = acme.gadgets\n", {})
@@ -194,7 +192,7 @@ def test_package_catalog_names_are_keyed_by_declared_package(install_distributio
     assert package_catalog_names == {"acme_widgets": "acme/widgets", "acme.gadgets": "acme/gadgets"}
 
 
-def test_package_declared_under_two_catalog_names_is_refused(install_distribution: InstallDistribution):
+def test_package_declared_under_two_catalog_names_is_refused(install_distribution: Callable[..., None]):
     """Two distributions declaring one package under different catalog names are refused."""
     install_distribution("acme-widgets", ENTRY_POINTS, {})
     install_distribution("fork-widgets", "[pragma.provider]\nwidgets = acme_widgets\n", {})
