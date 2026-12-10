@@ -38,12 +38,11 @@ def parse_credentials_token(credentials: str, context: str) -> str | None:
     """
     for line in credentials.splitlines():
         line = line.strip()
-        if not line or line.startswith("#"):
+        if not line or line.startswith("#") or "=" not in line:
             continue
-        if "=" in line:
-            key, value = line.split("=", 1)
-            if key.strip() == context:
-                return value.strip()
+        key, value = line.split("=", 1)
+        if key.strip() == context:
+            return value.strip()
 
     return None
 
