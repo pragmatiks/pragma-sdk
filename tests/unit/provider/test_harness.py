@@ -6,7 +6,8 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from pragma_sdk.models import RECOVERY_GUIDANCE, ChildrenPending, Config, Field, Outputs, Resource, ResourceIdentity
+from pragma_sdk.models import RECOVERY_GUIDANCE, ChildrenPending, Config, Field, Outputs, Resource
+from pragma_sdk.models.identity import ResourceIdentity
 from pragma_sdk.protocol.frames import ChildResourceStatePayload
 from pragma_sdk.provider.harness import EventType, ProviderHarness
 from pragma_sdk.types import CopyContext, CopyResult, LifecycleState, PatchDefinition, PatchResult
