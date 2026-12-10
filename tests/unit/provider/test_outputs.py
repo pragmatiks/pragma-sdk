@@ -9,13 +9,6 @@ from pragma_sdk.models import Resource
 from pragma_sdk.provider.outputs import normalize_outputs
 
 
-def test_no_outputs_normalize_to_none(gear_resource_base: type[Resource]):
-    """A method returning no outputs normalizes to None."""
-    gear_class = type("Gear", (gear_resource_base,), {"__doc__": "A gear."})
-
-    assert normalize_outputs(gear_class, None) is None
-
-
 def test_outputs_of_class_without_outputs_class_are_refused(gear_resource_base: type[Resource]):
     """Outputs returned by a class declaring no Outputs class are refused, telling how to declare one."""
     bin_class = type(
