@@ -1,3 +1,10 @@
+## v38.1.4 (2026-12-10)
+
+### Refactor
+
+- **config**: flatten the credentials entry match (PRA-987)
+- **config**: extract the credentials and current context parsers from the file readers (PRA-987)
+
 ## v38.1.3 (2026-12-10)
 
 ### Refactor
