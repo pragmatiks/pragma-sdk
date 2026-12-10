@@ -48,9 +48,11 @@ def test_outputs_of_class_without_outputs_class_are_refused():
         "Declare it as Resource[YourConfig, YourOutputs], then publish again."
     )
 
-    pytest.raises(ValueError, normalize_outputs, BinResource, {"ratio": 2.0}).match(f"^{re.escape(message)}$")
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        normalize_outputs(BinResource, {"ratio": 2.0})
 
 
 def test_outputs_other_than_mapping_are_refused():
     """Outputs that are not a mapping fail validation against the Outputs class."""
-    pytest.raises(ValidationError, normalize_outputs, GearResource, 2.0)
+    with pytest.raises(ValidationError):
+        normalize_outputs(GearResource, 2.0)

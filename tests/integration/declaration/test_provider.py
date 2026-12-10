@@ -183,9 +183,10 @@ def test_unobserved_resource_type_of_package_is_raised(install_distribution: Ins
         "acme-widgets", ENTRY_POINTS, {"acme_widgets/__init__.py": build_resource_module("gear", "Gear", "")}
     )
 
-    error = pytest.raises(MissingObserveError, load_declared_provider, "acme-widgets").value
+    with pytest.raises(MissingObserveError) as error_info:
+        load_declared_provider("acme-widgets")
 
-    assert (error.resource, error.module_name) == ("gear", "acme_widgets")
+    assert (error_info.value.resource, error_info.value.module_name) == ("gear", "acme_widgets")
 
 
 def test_refused_resource_type_imported_from_outside_is_declaration_error(install_distribution: InstallDistribution):
@@ -220,9 +221,10 @@ def test_resource_name_registered_twice_is_refused(install_distribution: Install
         "Give each @provider.resource() class its own resource name."
     )
 
-    error = pytest.raises(DuplicateResourceTypeError, load_declared_provider, "acme-widgets").value
+    with pytest.raises(DuplicateResourceTypeError, match=f"^{re.escape(message)}$") as error_info:
+        load_declared_provider("acme-widgets")
 
-    assert (error.resource_name, str(error)) == ("gear", message)
+    assert error_info.value.resource_name == "gear"
 
 
 def test_package_catalog_names_are_keyed_by_declared_package(install_distribution: InstallDistribution):

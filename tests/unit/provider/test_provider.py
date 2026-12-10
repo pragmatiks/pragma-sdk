@@ -62,7 +62,8 @@ def test_object_other_than_resource_class_is_refused():
     """Only a Resource subclass can be registered."""
     message = "@resource() can only decorate Resource subclasses, got <class 'str'>"
 
-    pytest.raises(TypeError, Provider().resource("gear"), cast("type[Resource]", str)).match(f"^{re.escape(message)}$")
+    with pytest.raises(TypeError, match=f"^{re.escape(message)}$"):
+        Provider().resource("gear")(cast("type[Resource]", str))
 
 
 def test_computed_declared_as_field_is_refused():
@@ -75,7 +76,8 @@ def test_computed_declared_as_field_is_refused():
         )
     message = 'resource "gear" declares computed as a field; write a bare `computed = True` without a type annotation.'
 
-    pytest.raises(TypeError, Provider().resource("gear"), gear_class).match(f"^{re.escape(message)}$")
+    with pytest.raises(TypeError, match=f"^{re.escape(message)}$"):
+        Provider().resource("gear")(gear_class)
 
 
 def test_deadline_declared_as_field_is_refused():
@@ -96,7 +98,8 @@ def test_deadline_declared_as_field_is_refused():
         "write a bare `operation_deadline_seconds = <seconds>` without a type annotation."
     )
 
-    pytest.raises(OperationDeadlineFieldError, Provider().resource("gear"), gear_class).match(f"^{re.escape(message)}$")
+    with pytest.raises(OperationDeadlineFieldError, match=f"^{re.escape(message)}$"):
+        Provider().resource("gear")(gear_class)
 
 
 def test_deadline_out_of_range_is_refused():
@@ -107,9 +110,10 @@ def test_deadline_out_of_range_is_refused():
         {"__doc__": "A gear.", "__module__": "acme_widgets.gears", "operation_deadline_seconds": 0},
     )
 
-    error = pytest.raises(OperationDeadlineOutOfRangeError, Provider().resource("gear"), gear_class).value
+    with pytest.raises(OperationDeadlineOutOfRangeError) as error_info:
+        Provider().resource("gear")(gear_class)
 
-    assert (type(error), error.resource, error.module_name) == (
+    assert (type(error_info.value), error_info.value.resource, error_info.value.module_name) == (
         OperationDeadlineOutOfRangeError,
         "gear",
         "acme_widgets.gears",
@@ -122,9 +126,10 @@ def test_unobserved_resource_class_is_refused():
         "Gear", (Resource[GearConfig, GearOutputs],), {"__doc__": "A gear.", "__module__": "acme_widgets.gears"}
     )
 
-    error = pytest.raises(MissingObserveError, Provider().resource("gear"), gear_class).value
+    with pytest.raises(MissingObserveError) as error_info:
+        Provider().resource("gear")(gear_class)
 
-    assert (error.resource, error.module_name) == ("gear", "acme_widgets.gears")
+    assert (error_info.value.resource, error_info.value.module_name) == ("gear", "acme_widgets.gears")
 
 
 def test_resource_class_without_outputs_is_refused():
@@ -141,9 +146,10 @@ def test_resource_class_without_outputs_is_refused():
         },
     )
 
-    error = pytest.raises(MissingOutputsError, Provider().resource("gear"), gear_class).value
+    with pytest.raises(MissingOutputsError) as error_info:
+        Provider().resource("gear")(gear_class)
 
-    assert (error.resource, error.module_name) == ("gear", "acme_widgets.gears")
+    assert (error_info.value.resource, error_info.value.module_name) == ("gear", "acme_widgets.gears")
 
 
 def test_resource_name_registered_twice_is_refused():
@@ -157,7 +163,8 @@ def test_resource_name_registered_twice_is_refused():
     )
     message = "Resource 'gear' already registered (existing: Gear, new: SpareGear)"
 
-    pytest.raises(ValueError, provider.resource("gear"), spare_gear_class).match(f"^{re.escape(message)}$")
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        provider.resource("gear")(spare_gear_class)
 
 
 def test_deadline_in_range_is_none_or_whole_seconds_up_to_maximum():
