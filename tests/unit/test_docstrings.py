@@ -77,3 +77,15 @@ def test_attributes_end_at_dedented_line():
     """
 
     assert parse_attributes_section(docstring) == {"name": "Bucket name."}
+
+
+def test_prose_before_first_attribute_is_skipped():
+    """Lines of the Attributes section before its first field describe no field."""
+    docstring = """Bucket configuration.
+
+    Attributes:
+        The fields below are set at creation.
+        name: Bucket name.
+    """
+
+    assert parse_attributes_section(docstring) == {"name": "Bucket name."}
