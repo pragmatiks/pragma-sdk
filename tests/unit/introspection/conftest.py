@@ -1,5 +1,6 @@
 """Fixtures of the introspection unit tests: a provider whose resource types implement every capability or none."""
 
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 import pytest
@@ -7,33 +8,6 @@ import pytest
 from pragma_sdk.declaration.provider import DeclaredProvider
 from pragma_sdk.models import Config, ImmutableField, Outputs, Resource
 from pragma_sdk.types import Vitals
-
-
-GearConfig = type(
-    "GearConfig",
-    (Config,),
-    {
-        "__doc__": "Configuration of a gear.\n\nAttributes:\n    teeth: Number of teeth.",
-        "__annotations__": {"teeth": ImmutableField[int]},
-    },
-)
-
-GearOutputs = type(
-    "GearOutputs",
-    (Outputs,),
-    {
-        "__doc__": "Outputs of a gear.\n\nAttributes:\n    ratio: Gear ratio.",
-        "__annotations__": {"ratio": float},
-    },
-)
-
-
-async def observe_gear(gear: Any) -> None:
-    """Report no external gear.
-
-    Args:
-        gear: The gear.
-    """
 
 
 async def list_gear_logs(gear: Any, since: Any = None, tail: int = 100) -> Any:
@@ -78,20 +52,6 @@ async def measure_gear_vitals(gear: Any) -> Vitals:
     return Vitals(status="nominal")
 
 
-GearResource = type(
-    "GearResource",
-    (Resource[GearConfig, GearOutputs],),
-    {
-        "__doc__": "A gear.\n\nIt turns.",
-        "resource": "gear",
-        "operation_deadline_seconds": 1800,
-        "on_observe": observe_gear,
-        "logs": list_gear_logs,
-        "follow_logs": follow_gear_logs,
-        "vitals": measure_gear_vitals,
-    },
-)
-
 BinConfig = type(
     "BinConfig",
     (Config,),
@@ -118,17 +78,37 @@ BinResource = type(
 
 
 @pytest.fixture
-def declared_provider() -> DeclaredProvider:
+def declared_provider(
+    gear_resource_base: type[Resource], observe_gear: Callable[[Resource], Coroutine[Any, Any, None]]
+) -> DeclaredProvider:
     """Provide a provider declaring a gear, implementing every capability, and a computed bin implementing none.
+
+    Args:
+        gear_resource_base: Resource base of the gear.
+        observe_gear: The gear's ``on_observe``.
 
     Returns:
         The provider, its resource types out of name order.
     """
+    gear_class = type(
+        "GearResource",
+        (gear_resource_base,),
+        {
+            "__doc__": "A gear.\n\nIt turns.",
+            "resource": "gear",
+            "operation_deadline_seconds": 1800,
+            "on_observe": observe_gear,
+            "logs": list_gear_logs,
+            "follow_logs": follow_gear_logs,
+            "vitals": measure_gear_vitals,
+        },
+    )
+
     return DeclaredProvider(
         distribution="acme-widgets",
         short_name="widgets",
         package="acme_widgets",
         distribution_version="1.0.0",
         sdk_version="38.1.1",
-        resource_types={"gear": GearResource, "bin": BinResource},
+        resource_types={"gear": gear_class, "bin": BinResource},
     )
