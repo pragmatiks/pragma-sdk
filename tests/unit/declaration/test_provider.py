@@ -56,15 +56,13 @@ def test_entry_point_without_distribution_is_not_declared():
         """Add [project.entry-points."pragma.provider"] <name> = "<package>" to pyproject.toml."""
     )
 
-    pytest.raises(ProviderDeclarationError, find_declared_entry_point, "acme-widgets", entry_points).match(
-        f"^{re.escape(message)}$"
-    )
+    with pytest.raises(ProviderDeclarationError, match=f"^{re.escape(message)}$"):
+        find_declared_entry_point("acme-widgets", entry_points)
 
 
 def test_entry_point_naming_object_is_declaration_error():
     """An entry point naming an object instead of a package is refused, naming the distribution."""
     entry_point = EntryPoint(name="widgets", value="acme_widgets:provider", group="pragma.provider")
 
-    pytest.raises(ProviderDeclarationError, parse_declared_package, "acme-widgets", entry_point).match(
-        "^Distribution 'acme-widgets': "
-    )
+    with pytest.raises(ProviderDeclarationError, match="^Distribution 'acme-widgets': "):
+        parse_declared_package("acme-widgets", entry_point)

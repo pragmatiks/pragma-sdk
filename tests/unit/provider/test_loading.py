@@ -17,7 +17,8 @@ def test_resource_class_without_config_class_is_refused():
         "Declare it as Resource[YourConfig, YourOutputs] with a Config subclass."
     )
 
-    pytest.raises(ValueError, derive_config_class, gear_class).match(f"^{re.escape(message)}$")
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        derive_config_class(gear_class)
 
 
 def test_catalog_entry_keeps_only_optional_fields_with_value():
