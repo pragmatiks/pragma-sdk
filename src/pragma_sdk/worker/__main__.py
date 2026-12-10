@@ -17,9 +17,10 @@ import asyncio
 import errno
 import os
 import socket
+import sys
 from contextlib import closing, suppress
 from functools import partial
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import structlog
 from packaging.utils import canonicalize_name
@@ -34,6 +35,10 @@ from pragma_sdk.worker.handlers import RequestHandlers
 from pragma_sdk.worker.resource_builder import ResourceBuilder
 from pragma_sdk.worker.runtime_context import RuntimeContextProxy
 from pragma_sdk.worker.session import HandshakeError, WorkerSession
+
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 logger = structlog.get_logger()
@@ -67,8 +72,11 @@ class SocketDescriptorError(OSError):
         super().__init__(message)
 
 
-def parse_socket_descriptor() -> int:
-    """Read the number of the inherited host socket descriptor from the command line.
+def parse_socket_descriptor(arguments: Sequence[str]) -> int:
+    """Parse the number of the inherited host socket descriptor from the command line.
+
+    Args:
+        arguments: The command-line arguments after the program name.
 
     Returns:
         Number of the descriptor the host passed its end of the connected
@@ -82,15 +90,15 @@ def parse_socket_descriptor() -> int:
     """  # noqa: DOC502
     parser = argparse.ArgumentParser(description="Pragmatiks provider worker")
     parser.add_argument("--socket-descriptor", type=int, required=True)
-    arguments = parser.parse_args()
+    parsed = parser.parse_args(arguments)
 
-    if arguments.socket_descriptor < LOWEST_SOCKET_DESCRIPTOR:
+    if parsed.socket_descriptor < LOWEST_SOCKET_DESCRIPTOR:
         parser.error(
             f"--socket-descriptor must name a descriptor of {LOWEST_SOCKET_DESCRIPTOR} or more, "
-            f"not {arguments.socket_descriptor}, which a standard stream holds."
+            f"not {parsed.socket_descriptor}, which a standard stream holds."
         )
 
-    return arguments.socket_descriptor
+    return parsed.socket_descriptor
 
 
 def adopt_host_socket(descriptor: int) -> socket.socket:
@@ -222,7 +230,7 @@ def main() -> None:
             ``sys.exit()`` included.
     """
     configure_logging()
-    socket_descriptor = parse_socket_descriptor()
+    socket_descriptor = parse_socket_descriptor(sys.argv[1:])
     structlog.contextvars.bind_contextvars(pid=os.getpid(), socket_descriptor=socket_descriptor)
 
     try:
