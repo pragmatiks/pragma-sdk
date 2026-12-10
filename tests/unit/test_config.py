@@ -17,14 +17,9 @@ def test_credentials_without_context_entry_give_no_token():
 
 def test_config_text_names_current_context():
     """The current context is what the config's mapping sets, and none when the text sets none."""
-    assert {
-        config_text: parse_current_context(config_text)
-        for config_text in ("current_context: staging\n", "theme: dark\n", "")
-    } == {
-        "current_context: staging\n": "staging",
-        "theme: dark\n": None,
-        "": None,
-    }
+    assert parse_current_context("current_context: staging\n") == "staging"
+    assert parse_current_context("theme: dark\n") is None
+    assert parse_current_context("") is None
 
 
 def test_malformed_config_text_has_no_current_context():
