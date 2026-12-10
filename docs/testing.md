@@ -41,3 +41,20 @@ A test that covers nothing new fails its layer. Each layer runs under branch cov
 ## Ceilings
 
 The unit run fails past 30 s of wall clock and the integration run past 120 s (`--run-ceiling-seconds`, required, enforced by the root `conftest.py`); the per-test limits are the plugin's (1 s `small`, 5 minutes `medium`).
+
+## Stays untested
+
+Every source file under `src/pragma_sdk/` without a test file of its own, other than the packages' `__init__.py` files, which only re-export, with the reason and its covering tests. A file that gains a test file leaves this list in the same pull request.
+
+* **`declaration/settings.py`:** wiring around pydantic-settings' `BaseSettings`, which owns its one decision: `PRAGMA_PROVIDER_DISTRIBUTION` is required. No test here runs `load_provider_settings`, since setting the variable would patch the environment; the host sets it for every worker and introspection run.
+* **`introspection/__main__.py`:** wiring around `introspection/report.py`, tested in `tests/unit/introspection/test_report.py`. It reads the output path from the command line and the provider from the environment, and writes the report to disk.
+* **`models/children.py`:** no decision: `ChildrenPending`, a frozen model with no fields. The refusals of it are tested in `tests/unit/provider/test_harness.py` (`test_observe_returning_children_pending_is_refused`, `test_waiting_without_pending_child_is_refused`) and `tests/unit/worker/test_handlers.py` (`test_observe_children_pending_is_refused`, `test_delete_children_pending_is_refused`).
+* **`models/enums.py`:** no decision: string enums without methods, and the `SETTLED_VERSION_STATUSES` constant.
+* **`models/failure.py`:** no decision: the `RECOVERY_GUIDANCE` constant.
+* **`models/file_upload.py`:** no decision: pydantic models and a string enum, whose field constraints pydantic applies.
+* **`models/project.py`:** no decision: pydantic models of the project requests and answers.
+* **`platform.py`:** no decision: the pydantic `SecretConfig` and `SecretOutputs` models.
+* **`protocol/constants.py`:** no decision: the protocol version, method names, error codes and framing limits.
+* **`protocol/introspection.py`:** no decision: pydantic models of the introspection report, its outcome discriminated by pydantic. `introspection/report.py` builds them, tested in `tests/unit/introspection/test_report.py`.
+* **`types.py`:** no decision: string enums and pydantic models without methods, whose `Literal` fields and `extra="forbid"` pydantic applies.
+* **`wheel_upload.py`:** wiring around `storage_upload.py`: it opens the wheel, takes its size and sends it. The request builder and the answer parser are tested in `tests/unit/test_storage_upload.py` (`test_upload_request_sends_signed_headers`, `test_precondition_failure_counts_as_stored`, `test_refusal_without_error_code_names_status`), the chunked read in `tests/unit/test_file_upload.py` (`test_content_md5_hashes_from_start`, `test_short_file_is_reported_changed`). Sending through the transport, opening and closing the file off the event loop and the async chunked read run in no test here, like the other HTTP paths of the clients (Layers).
