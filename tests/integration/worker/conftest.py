@@ -1,4 +1,8 @@
-"""Fixtures of the worker integration tests: a provider served by a worker session over a connected socket pair."""
+"""Fixtures of the worker integration tests: a provider served by a worker session over a connected socket pair.
+
+The served provider comes first: its constants, resource classes, lifecycle methods and package loader.
+The frame and stream helpers follow, then the fixtures, from the socket pair to the served session.
+"""
 
 import asyncio
 import json
@@ -303,6 +307,18 @@ RESOURCE_TYPES: dict[str, type[Resource]] = {
 """The served provider's resource classes, by resource type name."""
 
 
+def derive_bound_package_catalog_names(distribution_catalog_names: dict[str, str]) -> dict[str, str]:
+    """Bind the catalog name the host names for the served distribution to this module's package.
+
+    Args:
+        distribution_catalog_names: Catalog names keyed by normalized distribution name.
+
+    Returns:
+        The served distribution's catalog name, keyed by this module's package.
+    """
+    return {PACKAGE: distribution_catalog_names[DISTRIBUTION]}
+
+
 def encode_frames(*messages: Any) -> bytes:
     """Encode JSON values as the length-prefixed frames the protocol carries.
 
@@ -337,33 +353,6 @@ def decode_frames(data: bytes) -> list[Any]:
     return frames
 
 
-def derive_bound_package_catalog_names(distribution_catalog_names: dict[str, str]) -> dict[str, str]:
-    """Bind the catalog name the host names for the served distribution to this module's package.
-
-    Args:
-        distribution_catalog_names: Catalog names keyed by normalized distribution name.
-
-    Returns:
-        The served distribution's catalog name, keyed by this module's package.
-    """
-    return {PACKAGE: distribution_catalog_names[DISTRIBUTION]}
-
-
-@pytest.fixture
-def socket_pair() -> Iterator[tuple[socket.socket, socket.socket]]:
-    """Provide a connected Unix socket pair.
-
-    Yields:
-        The worker's end and the host's end; both are closed after the test.
-    """
-    worker_socket, host_socket = socket.socketpair()
-
-    yield worker_socket, host_socket
-
-    worker_socket.close()
-    host_socket.close()
-
-
 async def open_streams(sock: socket.socket) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
     """Open asyncio streams over one end of a socket pair.
 
@@ -386,6 +375,21 @@ async def close_writer(writer: asyncio.StreamWriter) -> None:
 
     with suppress(ConnectionError):
         await writer.wait_closed()
+
+
+@pytest.fixture
+def socket_pair() -> Iterator[tuple[socket.socket, socket.socket]]:
+    """Provide a connected Unix socket pair.
+
+    Yields:
+        The worker's end and the host's end; both are closed after the test.
+    """
+    worker_socket, host_socket = socket.socketpair()
+
+    yield worker_socket, host_socket
+
+    worker_socket.close()
+    host_socket.close()
 
 
 @pytest.fixture
@@ -539,6 +543,27 @@ def worker_session(build_worker_session: Callable[..., WorkerSession]) -> Worker
 
 
 @pytest.fixture
+def runtime_context_proxy(
+    worker_streams: tuple[asyncio.StreamReader, asyncio.StreamWriter],
+    pending_responses: PendingResponses,
+    codec: JsonRpcCodec,
+) -> RuntimeContextProxy:
+    """Provide the runtime context of dispatch 7, forwarding its callbacks over the worker's end.
+
+    Args:
+        worker_streams: The worker end's streams.
+        pending_responses: The worker's table of pending callbacks.
+        codec: The frame codec.
+
+    Returns:
+        The proxy.
+    """
+    _, writer = worker_streams
+
+    return RuntimeContextProxy(7, writer, pending_responses, codec)
+
+
+@pytest.fixture
 def send_to_worker(
     host_streams: tuple[asyncio.StreamReader, asyncio.StreamWriter],
 ) -> Callable[..., Awaitable[None]]:
@@ -580,27 +605,6 @@ def receive_from_worker(
     reader, _ = host_streams
 
     return partial(codec.read, reader)
-
-
-@pytest.fixture
-def runtime_context_proxy(
-    worker_streams: tuple[asyncio.StreamReader, asyncio.StreamWriter],
-    pending_responses: PendingResponses,
-    codec: JsonRpcCodec,
-) -> RuntimeContextProxy:
-    """Provide the runtime context of dispatch 7, forwarding its callbacks over the worker's end.
-
-    Args:
-        worker_streams: The worker end's streams.
-        pending_responses: The worker's table of pending callbacks.
-        codec: The frame codec.
-
-    Returns:
-        The proxy.
-    """
-    _, writer = worker_streams
-
-    return RuntimeContextProxy(7, writer, pending_responses, codec)
 
 
 @pytest.fixture
