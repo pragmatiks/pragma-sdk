@@ -31,12 +31,12 @@ def test_defining_provider_unbound_is_refused():
 
 
 def test_resource_class_outside_bound_packages_is_refused():
-    """A class whose module no bound package holds is refused, naming its module."""
+    """A class is refused, naming its module, where the only bound package merely prefixes that module's name."""
     message = (
         "Bucket is defined in module 'acme_provider.gcp.storage', which belongs neither to the provider nor to a "
         "provider it embeds. Depend on the provider defining it, so that provider is declared under pragma.embeds, "
         "then publish again."
     )
 
-    with package_catalog_names_scope({}):
+    with package_catalog_names_scope({"acme": "acme/base"}):
         pytest.raises(RuntimeError, compute_defining_provider, BUCKET_CLASS).match(f"^{re.escape(message)}$")
