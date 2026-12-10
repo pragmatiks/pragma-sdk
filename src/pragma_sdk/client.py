@@ -1895,6 +1895,21 @@ def build_scoped_path(project_id: str, *suffix: str) -> str:
     return f"/projects/{quote(project_id, safe='')}/resources" + (f"/{tail}" if tail else "")
 
 
+def build_resource_id(project_id: str, provider: str, resource: str, name: str) -> str:
+    """Build the fully-qualified identity of a project's resource.
+
+    Args:
+        project_id: Project the resource belongs to.
+        provider: Provider that manages the resource.
+        resource: Resource type name.
+        name: Resource instance name.
+
+    Returns:
+        Identity ``{project_id}::{provider}::{resource}::{name}``.
+    """
+    return f"{project_id}::{provider}::{resource}::{name}"
+
+
 def build_file_upload_path(project_id: str, name: str) -> str:
     """Build the API path of a project file's upload, with both segments URL-encoded.
 
@@ -2600,14 +2615,16 @@ class ProjectResources:
             TimeoutError: If the resource does not reach READY within ``timeout``.
         """  # noqa: DOC502
         deadline = compute_deadline(timeout, time.monotonic())
-        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
+        resource_id = build_resource_id(self._project_id, provider, resource, name)
 
         while True:
             payload = self.get_resource(provider, resource, name)
 
-            if decide_resource_wait(
+            finished = decide_resource_wait(
                 resource_id, payload, LifecycleState.READY, timeout=timeout, deadline=deadline, now=time.monotonic()
-            ):
+            )
+
+            if finished:
                 return payload
 
             time.sleep(poll_interval)
@@ -2646,7 +2663,7 @@ class ProjectResources:
                 unknown, or if any poll fails for another reason.
         """  # noqa: DOC502
         deadline = compute_deadline(timeout, time.monotonic())
-        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
+        resource_id = build_resource_id(self._project_id, provider, resource, name)
         observed = False
 
         while True:
@@ -2659,7 +2676,11 @@ class ProjectResources:
 
             observed = True
 
-            if decide_deactivation_wait(resource_id, payload, timeout=timeout, deadline=deadline, now=time.monotonic()):
+            finished = decide_deactivation_wait(
+                resource_id, payload, timeout=timeout, deadline=deadline, now=time.monotonic()
+            )
+
+            if finished:
                 return payload
 
             time.sleep(poll_interval)
@@ -2699,7 +2720,7 @@ class ProjectResources:
                 unknown, or if any poll fails for another reason.
         """  # noqa: DOC502
         deadline = compute_deadline(timeout, time.monotonic())
-        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
+        resource_id = build_resource_id(self._project_id, provider, resource, name)
         observed = False
 
         while True:
@@ -2712,9 +2733,11 @@ class ProjectResources:
 
             observed = True
 
-            if decide_resource_wait(
+            finished = decide_resource_wait(
                 resource_id, payload, LifecycleState.DELETED, timeout=timeout, deadline=deadline, now=time.monotonic()
-            ):
+            )
+
+            if finished:
                 return
 
             time.sleep(poll_interval)
@@ -3182,14 +3205,16 @@ class AsyncProjectResources:
         """  # noqa: DOC502
         loop = asyncio.get_running_loop()
         deadline = compute_deadline(timeout, loop.time())
-        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
+        resource_id = build_resource_id(self._project_id, provider, resource, name)
 
         while True:
             payload = await self.get_resource(provider, resource, name)
 
-            if decide_resource_wait(
+            finished = decide_resource_wait(
                 resource_id, payload, LifecycleState.READY, timeout=timeout, deadline=deadline, now=loop.time()
-            ):
+            )
+
+            if finished:
                 return payload
 
             await asyncio.sleep(poll_interval)
@@ -3229,7 +3254,7 @@ class AsyncProjectResources:
         """  # noqa: DOC502
         loop = asyncio.get_running_loop()
         deadline = compute_deadline(timeout, loop.time())
-        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
+        resource_id = build_resource_id(self._project_id, provider, resource, name)
         observed = False
 
         while True:
@@ -3242,7 +3267,11 @@ class AsyncProjectResources:
 
             observed = True
 
-            if decide_deactivation_wait(resource_id, payload, timeout=timeout, deadline=deadline, now=loop.time()):
+            finished = decide_deactivation_wait(
+                resource_id, payload, timeout=timeout, deadline=deadline, now=loop.time()
+            )
+
+            if finished:
                 return payload
 
             await asyncio.sleep(poll_interval)
@@ -3283,7 +3312,7 @@ class AsyncProjectResources:
         """  # noqa: DOC502
         loop = asyncio.get_running_loop()
         deadline = compute_deadline(timeout, loop.time())
-        resource_id = f"{self._project_id}::{provider}::{resource}::{name}"
+        resource_id = build_resource_id(self._project_id, provider, resource, name)
         observed = False
 
         while True:
@@ -3296,9 +3325,11 @@ class AsyncProjectResources:
 
             observed = True
 
-            if decide_resource_wait(
+            finished = decide_resource_wait(
                 resource_id, payload, LifecycleState.DELETED, timeout=timeout, deadline=deadline, now=loop.time()
-            ):
+            )
+
+            if finished:
                 return
 
             await asyncio.sleep(poll_interval)

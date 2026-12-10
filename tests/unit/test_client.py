@@ -10,6 +10,7 @@ from pragma_sdk.client import (
     build_file_upload_path,
     build_log_follow_request,
     build_log_query,
+    build_resource_id,
     compute_deadline,
     decide_deactivation_wait,
     decide_resource_wait,
@@ -41,6 +42,11 @@ def test_namespaced_provider_is_kept():
 def test_file_upload_path_encodes_segments():
     """The upload path encodes the project and the file name, slashes included."""
     assert build_file_upload_path("shop eu", "reports/q4.pdf") == "/projects/shop%20eu/files/reports%2Fq4.pdf/upload"
+
+
+def test_resource_id_joins_segments():
+    """A resource identity joins the project, provider, resource type and name with ``::``."""
+    assert build_resource_id("shop", "acme/postgres", "database", "orders") == RESOURCE_ID
 
 
 def test_log_query_without_since_omits_it():
