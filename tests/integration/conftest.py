@@ -105,16 +105,7 @@ def build_resource_module() -> Callable[..., str]:
 
 @pytest.fixture
 def install_distribution(tmp_path: Path) -> Iterator[Callable[[str, str | None, Mapping[str, str]], None]]:
-    """Provide an installer of distributions into a directory appended to ``sys.path`` for the test.
-
-    On teardown ``sys.path`` is restored, the path importer cache forgets
-    every entry under the directory, every module under a top-level name an
-    installed distribution wrote leaves ``sys.modules`` and the import
-    caches are invalidated, so no later test sees an installed distribution
-    or its modules.
-
-    Args:
-        tmp_path: Directory of the test.
+    """Provide an installer of distributions on the import path, removed again after the test.
 
     Yields:
         A function installing a distribution, as
