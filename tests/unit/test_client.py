@@ -11,11 +11,13 @@ from pragma_sdk.client import (
     build_log_follow_request,
     build_log_query,
     compute_deadline,
-    raise_if_resource_deleted,
-    raise_if_resource_failed,
+    decide_deactivation_wait,
+    decide_resource_wait,
+    is_resource_archived,
     validate_provider_name,
 )
 from pragma_sdk.exceptions import ResourceDeletedError, ResourceFailedError
+from pragma_sdk.types import LifecycleState
 
 
 RESOURCE_ID = "shop::acme/postgres::database::orders"
@@ -86,29 +88,64 @@ def test_deadline_follows_budget():
     assert compute_deadline(None, 100.0) is None
 
 
-def test_failed_resource_is_raised():
-    """A FAILED payload raises, carrying the resource's error and record."""
+def test_target_state_ends_wait():
+    """A poll reporting the wait's target state ends it, even past the deadline."""
+    assert decide_resource_wait(
+        RESOURCE_ID, {"lifecycle_state": "ready"}, LifecycleState.READY, timeout=30.0, deadline=130.0, now=200.0
+    )
+    assert decide_resource_wait(
+        RESOURCE_ID, {"lifecycle_state": "deleted"}, LifecycleState.DELETED, timeout=30.0, deadline=130.0, now=200.0
+    )
+    assert decide_deactivation_wait(RESOURCE_ID, {"lifecycle_state": "draft"}, timeout=30.0, deadline=130.0, now=200.0)
+
+
+def test_pending_resource_keeps_polling():
+    """A poll short of the target keeps the wait polling before the deadline, or forever without one."""
+    payload = {"lifecycle_state": "processing"}
+
+    assert not decide_resource_wait(RESOURCE_ID, payload, LifecycleState.READY, timeout=None, deadline=None, now=100.0)
+    assert not decide_resource_wait(RESOURCE_ID, payload, LifecycleState.READY, timeout=30.0, deadline=130.0, now=129.0)
+    assert not decide_deactivation_wait(
+        RESOURCE_ID, {"lifecycle_state": "deactivating"}, timeout=30.0, deadline=130.0, now=129.0
+    )
+
+
+def test_expired_wait_raises_timeout():
+    """A poll short of the target at or past the deadline raises, naming the target and the budget."""
+    payload = {"lifecycle_state": "deleting"}
+    message = f"Resource {RESOURCE_ID} did not reach DELETED within 30.0s"
+
+    with pytest.raises(TimeoutError, match=f"^{re.escape(message)}$"):
+        decide_resource_wait(RESOURCE_ID, payload, LifecycleState.DELETED, timeout=30.0, deadline=130.0, now=130.0)
+
+    with pytest.raises(TimeoutError, match=f"^{re.escape(message)}$"):
+        decide_resource_wait(RESOURCE_ID, payload, LifecycleState.DELETED, timeout=30.0, deadline=130.0, now=131.0)
+
+
+def test_failed_resource_ends_wait():
+    """A FAILED poll raises, carrying the resource's error and record."""
     payload = {"lifecycle_state": "failed", "error": "Disk quota exceeded"}
     message = f"Resource {RESOURCE_ID} failed: Disk quota exceeded"
 
-    error_info = pytest.raises(ResourceFailedError, raise_if_resource_failed, RESOURCE_ID, payload)
+    with pytest.raises(ResourceFailedError, match=f"^{re.escape(message)}$") as error_info:
+        decide_resource_wait(RESOURCE_ID, payload, LifecycleState.READY, timeout=30.0, deadline=None, now=100.0)
 
-    error_info.match(f"^{re.escape(message)}$")
     assert error_info.value.resource_data == payload
 
 
-def test_deleted_resource_is_raised():
-    """A DELETED payload raises, carrying the resource's record."""
+def test_deleted_resource_ends_deactivation_wait():
+    """A DELETED poll raises during a deactivation wait, carrying the resource's record."""
     payload = {"lifecycle_state": "deleted"}
+    message = f"Resource {RESOURCE_ID} was deleted while it was being deactivated."
 
-    error_info = pytest.raises(ResourceDeletedError, raise_if_resource_deleted, RESOURCE_ID, payload)
+    with pytest.raises(ResourceDeletedError, match=f"^{re.escape(message)}$") as error_info:
+        decide_deactivation_wait(RESOURCE_ID, payload, timeout=30.0, deadline=None, now=100.0)
 
     assert error_info.value.resource_data == payload
 
 
-def test_ready_resource_passes_checks():
-    """A READY payload is neither failed nor deleted."""
-    payload = {"lifecycle_state": "ready"}
-
-    assert raise_if_resource_failed(RESOURCE_ID, payload) is None
-    assert raise_if_resource_deleted(RESOURCE_ID, payload) is None
+def test_not_found_after_observation_means_archived():
+    """Only a 404 after a successful poll means the resource was archived."""
+    assert is_resource_archived(httpx.codes.NOT_FOUND, True)
+    assert not is_resource_archived(httpx.codes.NOT_FOUND, False)
+    assert not is_resource_archived(httpx.codes.INTERNAL_SERVER_ERROR, True)
