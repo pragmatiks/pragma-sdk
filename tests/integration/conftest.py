@@ -1,4 +1,4 @@
-"""Fixtures of the integration tests: wheel files on disk, and provider distributions on the import path."""
+"""Fixtures of the integration tests: wheel files on disk, and provider distributions with their module sources."""
 
 import importlib
 import sys
@@ -35,6 +35,72 @@ def wheel_writer() -> Callable[[Path, Sequence[tuple[str, bytes]]], Path]:
         return wheel_path
 
     return write
+
+
+RESOURCE_MODULE = '''"""Resource types of a test provider."""
+
+from pragma_sdk import Config, Field, Outputs, Provider, Resource
+
+
+provider = Provider()
+
+
+class PartConfig(Config):
+    """Configuration of a part.
+
+    Attributes:
+        size: Size of the part.
+    """
+
+    size: Field[int]
+
+
+class PartOutputs(Outputs):
+    """Outputs of a part.
+
+    Attributes:
+        size: Size of the part.
+    """
+
+    size: int
+
+
+@provider.resource("{resource}")
+class {class_name}(Resource[PartConfig, PartOutputs]):
+    """A part.
+
+    It fits.
+    """
+{body}'''
+"""Source of a module registering one resource type, formatted with ``resource``, ``class_name`` and ``body``."""
+
+OBSERVED_BODY = "\n    async def on_observe(self) -> PartOutputs | None:\n        return None\n"
+"""Class body defining ``on_observe``."""
+
+
+@pytest.fixture
+def build_resource_module() -> Callable[..., str]:
+    """Provide a builder of the source of a module registering one resource type.
+
+    Returns:
+        A function building the source, as
+        ``build(resource, class_name, body=OBSERVED_BODY)``.
+    """
+
+    def build(resource: str, class_name: str, body: str = OBSERVED_BODY) -> str:
+        """Build the source of a module registering one resource type, configured and put out by its size.
+
+        Args:
+            resource: Resource type name the class registers.
+            class_name: Name of the resource class.
+            body: Class body after its docstring; by default one defining ``on_observe``.
+
+        Returns:
+            The module source.
+        """
+        return RESOURCE_MODULE.format(resource=resource, class_name=class_name, body=body)
+
+    return build
 
 
 type InstallDistribution = Callable[[str, str | None, Mapping[str, str]], None]
