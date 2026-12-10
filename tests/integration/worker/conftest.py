@@ -23,7 +23,7 @@ from pragma_sdk.exceptions import AlreadyExistsError
 from pragma_sdk.models import Config, Field, Outputs, Resource
 from pragma_sdk.protocol.codec import JsonRpcCodec
 from pragma_sdk.protocol.constants import PROTOCOL_VERSION, SHUTDOWN_METHOD
-from pragma_sdk.protocol.frames import Envelope, HandshakeParams, HandshakeResult
+from pragma_sdk.protocol.frames import Envelope, EnvelopeError, HandshakeParams, HandshakeResult
 from pragma_sdk.protocol.pending import PendingResponses
 from pragma_sdk.types import LogEntry, Vitals
 from pragma_sdk.worker.executor import RequestScopedExecutor
@@ -353,16 +353,16 @@ def decode_frames(data: bytes) -> list[Any]:
     return frames
 
 
-async def open_streams(sock: socket.socket) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+async def open_streams(connected_socket: socket.socket) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
     """Open asyncio streams over one end of a socket pair.
 
     Args:
-        sock: The socket.
+        connected_socket: The end of the socket pair.
 
     Returns:
         The end's stream reader and stream writer.
     """
-    return await asyncio.open_unix_connection(sock=sock)
+    return await asyncio.open_unix_connection(sock=connected_socket)
 
 
 async def close_writer(writer: asyncio.StreamWriter) -> None:
@@ -605,6 +605,40 @@ def receive_from_worker(
     reader, _ = host_streams
 
     return partial(codec.read, reader)
+
+
+@pytest.fixture
+def receive_error_from_worker(
+    receive_from_worker: Callable[[], Awaitable[Envelope]],
+) -> Callable[[int], Awaitable[EnvelopeError]]:
+    """Provide a reader of the worker's next frame as the error answering a request.
+
+    Args:
+        receive_from_worker: The host's frame reader.
+
+    Returns:
+        A function reading the next frame the worker wrote, asserting that it
+        answers the request with the given correlation id with an error, and
+        returning the error, as ``await receive(correlation_id)``.
+    """
+
+    async def receive(correlation_id: int) -> EnvelopeError:
+        """Read the worker's next frame as the error answering a request.
+
+        Args:
+            correlation_id: Correlation id of the request the frame answers.
+
+        Returns:
+            The frame's error.
+        """
+        response = await receive_from_worker()
+
+        assert response.id == correlation_id
+        assert response.error is not None
+
+        return response.error
+
+    return receive
 
 
 @pytest.fixture

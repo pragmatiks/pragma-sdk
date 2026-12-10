@@ -21,7 +21,7 @@ from pragma_sdk.protocol.constants import (
     PROTOCOL_VERSION,
     UNSUPPORTED_PROTOCOL_CODE,
 )
-from pragma_sdk.protocol.frames import Envelope
+from pragma_sdk.protocol.frames import Envelope, EnvelopeError
 from pragma_sdk.worker.session import (
     HANDLER_EXITED_MESSAGE,
     REQUEST_CANCELLED_MESSAGE,
@@ -34,8 +34,12 @@ from pragma_sdk.worker.session import (
 
 type Send = Callable[..., Awaitable[None]]
 type Receive = Callable[[], Awaitable[Envelope]]
+type ReceiveError = Callable[[int], Awaitable[EnvelopeError]]
 type FailHandshake = Callable[..., Awaitable[HandshakeError]]
 type Streams = tuple[asyncio.StreamReader, asyncio.StreamWriter]
+
+PROBE_CORRELATION_ID = 8
+"""Correlation id of the probe request."""
 
 
 def build_handshake_result(
@@ -139,10 +143,6 @@ def build_query(correlation_id: int, method: str, resource: str, config: dict[st
     params = {"target": build_target(resource, config), "since": None, "tail": tail, "resolved_files": {}}
 
     return build_request(correlation_id, method, params)
-
-
-PROBE_CORRELATION_ID = 8
-"""Correlation id of the probe request."""
 
 
 def build_probe() -> dict:
@@ -275,71 +275,67 @@ async def test_dispatch_runs_handler_through_callbacks(send_to_worker: Send, rec
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_request_with_invalid_params_is_refused(send_to_worker: Send, receive_from_worker: Receive):
+async def test_request_with_invalid_params_is_refused(send_to_worker: Send, receive_error_from_worker: ReceiveError):
     """A request whose params do not match its method is answered with the invalid-params code."""
     await send_to_worker(build_request(7, "dispatch", {"event_type": "create"}))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert (response.id, response.error.code) == (7, INVALID_PARAMS_CODE)
+    assert error.code == INVALID_PARAMS_CODE
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_request_for_unserved_method_is_refused(send_to_worker: Send, receive_from_worker: Receive):
+async def test_request_for_unserved_method_is_refused(send_to_worker: Send, receive_error_from_worker: ReceiveError):
     """A request for a method the worker does not serve is answered with the method-not-found code."""
     await send_to_worker(build_request(7, "ping", None))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert (response.error.code, response.error.message) == (METHOD_NOT_FOUND_CODE, "Method 'ping' is not served.")
+    assert (error.code, error.message) == (METHOD_NOT_FOUND_CODE, "Method 'ping' is not served.")
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_update_refused_as_existing_is_internal_error(send_to_worker: Send, receive_from_worker: Receive):
+async def test_update_refused_as_existing_is_internal_error(
+    send_to_worker: Send, receive_error_from_worker: ReceiveError
+):
     """An AlreadyExistsError raised from on_update is a plain internal-error failure."""
     await send_to_worker(build_dispatch(7, "UPDATE", "claim", {"holder": "shop"}))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert response.error.code == INTERNAL_ERROR_CODE
+    assert error.code == INTERNAL_ERROR_CODE
 
 
 @pytest.mark.usefixtures("served_session")
 async def test_create_refused_inside_group_is_answered_already_exists(
-    send_to_worker: Send, receive_from_worker: Receive
+    send_to_worker: Send, receive_error_from_worker: ReceiveError
 ):
     """An AlreadyExistsError inside an exception group from on_create is answered with the already-exists code."""
     await send_to_worker(build_dispatch(7, "CREATE", "claim", {"holder": "shop"}))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert response.error.code == ALREADY_EXISTS_CODE
+    assert error.code == ALREADY_EXISTS_CODE
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_handler_exiting_is_internal_error(send_to_worker: Send, receive_from_worker: Receive):
+async def test_handler_exiting_is_internal_error(send_to_worker: Send, receive_error_from_worker: ReceiveError):
     """A handler calling sys.exit() is answered with an internal error saying so."""
     await send_to_worker(build_dispatch(7, "DELETE", "claim", {"holder": "shop"}))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert (response.error.code, response.error.message) == (INTERNAL_ERROR_CODE, HANDLER_EXITED_MESSAGE)
+    assert (error.code, error.message) == (INTERNAL_ERROR_CODE, HANDLER_EXITED_MESSAGE)
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_following_logs_unsupported_is_refused(send_to_worker: Send, receive_from_worker: Receive):
+async def test_following_logs_unsupported_is_refused(send_to_worker: Send, receive_error_from_worker: ReceiveError):
     """Following the logs of a type that cannot follow them is refused before any event is sent."""
     await send_to_worker(build_query(7, "resource_logs_follow", "claim", {"holder": "shop"}))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert (response.id, response.error.code) == (7, FOLLOW_LOGS_UNSUPPORTED_CODE)
+    assert error.code == FOLLOW_LOGS_UNSUPPORTED_CODE
 
 
 @pytest.mark.usefixtures("served_session")
@@ -348,90 +344,90 @@ async def test_following_logs_streams_encodable_entries(send_to_worker: Send, re
     await send_to_worker(build_query(7, "resource_logs_follow", "part", {"size": 3}))
 
     frames = [await receive_from_worker() for _ in range(4)]
+    events = [frame.params["event"] for frame in frames[:3] if frame.params]
 
-    assert [(frame.method, (frame.params or {}).get("event", {}).get("kind")) for frame in frames[:3]] == [
-        ("resource_logs_follow_event", "started"),
-        ("resource_logs_follow_event", "entry"),
-        ("resource_logs_follow_event", "entry"),
-    ]
-    assert [frame.params["event"]["entry"]["message"] for frame in frames[1:3] if frame.params] == ["first", "second"]
+    assert [frame.method for frame in frames[:3]] == ["resource_logs_follow_event"] * 3
+    assert [event["kind"] for event in events] == ["started", "entry", "entry"]
+    assert [event["entry"]["message"] for event in events[1:]] == ["first", "second"]
     assert (frames[3].id, frames[3].result) == (7, {})
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_result_with_non_finite_number_is_internal_error(send_to_worker: Send, receive_from_worker: Receive):
+async def test_result_with_non_finite_number_is_internal_error(
+    send_to_worker: Send, receive_error_from_worker: ReceiveError
+):
     """A result holding a number JSON cannot encode is answered with an internal error saying so."""
     await send_to_worker(build_query(7, "resource_vitals", "part", {"size": 3}))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert (response.error.code, response.error.message) == (INTERNAL_ERROR_CODE, RESULT_NOT_SERIALIZABLE_MESSAGE)
+    assert (error.code, error.message) == (INTERNAL_ERROR_CODE, RESULT_NOT_SERIALIZABLE_MESSAGE)
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_result_without_json_form_is_internal_error(send_to_worker: Send, receive_from_worker: Receive):
+async def test_result_without_json_form_is_internal_error(
+    send_to_worker: Send, receive_error_from_worker: ReceiveError
+):
     """A result holding a value with no JSON form is answered with an internal error saying so."""
     await send_to_worker(build_query(7, "resource_logs", "claim", {"holder": "shop"}))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert (response.error.code, response.error.message) == (INTERNAL_ERROR_CODE, RESULT_NOT_SERIALIZABLE_MESSAGE)
+    assert (error.code, error.message) == (INTERNAL_ERROR_CODE, RESULT_NOT_SERIALIZABLE_MESSAGE)
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_result_over_maximum_frame_is_internal_error(send_to_worker: Send, receive_from_worker: Receive):
+async def test_result_over_maximum_frame_is_internal_error(
+    send_to_worker: Send, receive_error_from_worker: ReceiveError
+):
     """A result too large for one frame is not written; the request is answered with an internal error saying so."""
     await send_to_worker(build_query(7, "resource_logs", "part", {"size": 3}, tail=MAXIMUM_FRAME_BYTES // 2))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert (response.error.code, response.error.message) == (INTERNAL_ERROR_CODE, RESULT_TOO_LARGE_MESSAGE)
+    assert (error.code, error.message) == (INTERNAL_ERROR_CODE, RESULT_TOO_LARGE_MESSAGE)
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_cancel_during_callback_is_answered_cancelled(send_to_worker: Send, receive_from_worker: Receive):
+async def test_cancel_during_callback_is_answered_cancelled(
+    send_to_worker: Send, receive_from_worker: Receive, receive_error_from_worker: ReceiveError
+):
     """A cancel landing while the handler awaits a callback is answered with the cancelled code."""
     await send_to_worker(build_dispatch(7, "CREATE", "assembly", {"part_size": 3}))
     await receive_from_worker()
     await send_to_worker(build_cancel(7))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert (response.id, response.error.code, response.error.message) == (
-        7,
-        CANCELLED_CODE,
-        REQUEST_CANCELLED_MESSAGE,
-    )
+    assert (error.code, error.message) == (CANCELLED_CODE, REQUEST_CANCELLED_MESSAGE)
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_cancel_before_start_skips_handler(send_to_worker: Send, receive_from_worker: Receive):
+async def test_cancel_before_start_skips_handler(
+    send_to_worker: Send, receive_from_worker: Receive, receive_error_from_worker: ReceiveError
+):
     """A request cancelled before it starts skips its handler and is answered cancelled; a second cancel is ignored."""
     await send_to_worker(build_dispatch(7, "CREATE", "assembly", {"part_size": 3}), build_cancel(7), build_cancel(7))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
     await send_to_worker(build_probe())
     probe_response = await receive_from_worker()
 
-    assert response.error is not None
-    assert (response.id, response.error.code, probe_response.id) == (7, CANCELLED_CODE, PROBE_CORRELATION_ID)
+    assert (error.code, probe_response.id) == (CANCELLED_CODE, PROBE_CORRELATION_ID)
 
 
 @pytest.mark.usefixtures("served_session")
-async def test_cancel_swallowed_by_handler_is_answered_cancelled(send_to_worker: Send, receive_from_worker: Receive):
+async def test_cancel_swallowed_by_handler_is_answered_cancelled(
+    send_to_worker: Send, receive_from_worker: Receive, receive_error_from_worker: ReceiveError
+):
     """A handler that swallows the cancellation and returns has its result dropped and is answered cancelled."""
     await send_to_worker(build_dispatch(7, "UPDATE", "assembly", {"part_size": 3}))
     await receive_from_worker()
     await send_to_worker(build_cancel(7))
 
-    response = await receive_from_worker()
+    error = await receive_error_from_worker(7)
 
-    assert response.error is not None
-    assert (response.id, response.error.code) == (7, CANCELLED_CODE)
+    assert error.code == CANCELLED_CODE
 
 
 @pytest.mark.usefixtures("served_session")

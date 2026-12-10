@@ -285,6 +285,7 @@ def build_dependency_marker() -> Callable[..., dict[str, Any]]:
             "resource": resource,
             "name": "base",
         }
+
         return marker if ref is None else {**marker, "ref": ref}
 
     return build
