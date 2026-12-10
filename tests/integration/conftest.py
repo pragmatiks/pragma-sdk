@@ -103,12 +103,8 @@ def build_resource_module() -> Callable[..., str]:
     return build
 
 
-type InstallDistribution = Callable[[str, str | None, Mapping[str, str]], None]
-"""Installs a distribution from its name, its ``entry_points.txt`` text and the source of its modules."""
-
-
 @pytest.fixture
-def install_distribution(tmp_path: Path) -> Iterator[InstallDistribution]:
+def install_distribution(tmp_path: Path) -> Iterator[Callable[[str, str | None, Mapping[str, str]], None]]:
     """Provide an installer of distributions into a directory appended to ``sys.path`` for the test.
 
     On teardown ``sys.path`` is restored, the path importer cache forgets
