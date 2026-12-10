@@ -55,6 +55,7 @@ async def run_dispatched_handler(
     """
     params = DispatchParams(event_type=event_type, target=target, previous_config=previous_config, resolved_files={})
     resource_class, resource = request_handlers.build_target_resource(target, {})
+
     return await request_handlers.invoke_handler(params, resource, resource_class)
 
 
@@ -134,9 +135,9 @@ async def test_update_without_previous_config_passes_none(request_handlers: Requ
 
 async def test_delete_runs_on_delete(request_handlers: RequestHandlers):
     """A delete dispatch runs on_delete."""
-    assert (
-        await run_dispatched_handler(request_handlers, EventType.DELETE, build_payload("widget", {"size": 3})) is None
-    )
+    outputs = await run_dispatched_handler(request_handlers, EventType.DELETE, build_payload("widget", {"size": 3}))
+
+    assert outputs is None
 
 
 async def test_delete_children_pending_is_refused(request_handlers: RequestHandlers):

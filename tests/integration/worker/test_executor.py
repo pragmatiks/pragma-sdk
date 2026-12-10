@@ -30,7 +30,11 @@ async def test_work_under_request_is_waited_for(request_scoped_executor: Request
     waiting = asyncio.create_task(request_scoped_executor.wait_for_work(7))
     asyncio.get_running_loop().call_soon(release.set)
 
-    assert (await waiting, work.result(), request_scoped_executor.snapshot_work(7)) == (1, 7, [])
+    counted = await waiting
+
+    assert counted == 1
+    assert work.result() == 7
+    assert request_scoped_executor.snapshot_work(7) == []
 
 
 def test_work_outside_request_is_unrecorded(request_scoped_executor: RequestScopedExecutor):

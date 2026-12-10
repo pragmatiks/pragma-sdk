@@ -71,6 +71,7 @@ async def test_unknown_method_route_refuses_method():
     params = route.params_model.model_validate({"anything": 1})
 
     assert route.log_fields(params) == {}
+
     with pytest.raises(MethodNotFoundError, match="^Method 'teleport' is not served.$"):
         await route.handler(params)
 
