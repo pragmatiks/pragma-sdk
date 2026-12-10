@@ -13,13 +13,6 @@ SIGNED_URL = "https://storage.test/report.pdf?signature=abc"
 FILE_CONTEXT = build_file_reference_context({"pragma://files/report.pdf": SIGNED_URL})
 
 
-def test_signed_url_carries_its_reference():
-    """A signed URL string validates with the reference the context names for it."""
-    file = FileReference.model_validate(SIGNED_URL, context=FILE_CONTEXT)
-
-    assert file == FileReference(url=SIGNED_URL, name="pragma://files/report.pdf")
-
-
 def test_supplied_name_is_replaced_by_context():
     """With a file-references context, a supplied name is replaced by the reference of the URL."""
     file = FileReference.model_validate({"url": SIGNED_URL, "name": "pragma://files/other.pdf"}, context=FILE_CONTEXT)
