@@ -109,8 +109,9 @@ async def test_read_without_live_resource_finds_none():
     broker.resources[broker.build_identity("acme/widgets", "gauge", "part")] = build_part_record(
         RIVAL, LifecycleState.DELETED
     )
+    deleted = await context.read_resource("acme/widgets", "gauge", "part")
 
-    assert (absent, await context.read_resource("acme/widgets", "gauge", "part")) == (None, None)
+    assert (absent, deleted) == (None, None)
 
 
 async def test_read_of_resource_owned_by_another_is_refused():
