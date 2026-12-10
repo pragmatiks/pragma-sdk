@@ -13,7 +13,7 @@ The SDK carries a unit and an integration test layer under guardrails: no test d
 - `tests/unit` covers pure decision functions: naming and parsing rules, validation, refusals, state transitions. Its tests are `small`: network, filesystem, subprocesses and sleeping fail them, and so does a test over 1 s.
 - `tests/integration` covers the SDK's own I/O against real local OS resources, in-process: files under `tmp_path` (wheel reads, renames, upload sources), real socket pairs (worker protocol frames), the provider harness. Its tests are `medium`: they reach only localhost and fail over 5 minutes.
 - The root `conftest.py` marks every test under `tests/unit` `small` and every one under `tests/integration` `medium` at collection, and pytest-test-categories enforces the limits in strict mode. A test anywhere else stops the run, and a hand-added size marker is a second one, which also stops it. The plugin's suite distribution targets are not enforced.
-- No fake HTTP server and no external service. The clients' HTTP paths (`PragmaClient`, `AsyncPragmaClient`, file uploads, log follow) have no test here: their coverage belongs to the hub's integration layer, which runs against a local SDK checkout when `PRAGMA_SDK_DIRECTORY` is set in pragma-os.
+- No fake HTTP server and no external service. The HTTP calls of the clients (`PragmaClient`, `AsyncPragmaClient`, file uploads, log follow) have no test here: the hub's integration layer covers them, running against a local SDK checkout when `PRAGMA_SDK_DIRECTORY` is set in pragma-os. Their pure request builders and answer parsers are unit-tested in `tests/unit`.
 
 ## Layout
 
