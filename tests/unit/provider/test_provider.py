@@ -49,7 +49,6 @@ def test_registered_resource_class_carries_its_name():
     provider = Provider()
 
     registered = provider.resource("gear")(gear_class)
-    provider.resources.clear()
 
     assert (registered, registered.resource, provider.resources, repr(provider)) == (
         gear_class,
