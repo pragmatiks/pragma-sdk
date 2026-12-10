@@ -18,7 +18,7 @@ The SDK and its repository scripts carry a unit and an integration test layer un
 
 ## Layout
 
-- One test file per source file: `tests/<layer>/<sub>/test_<name>.py` tests `src/pragma_sdk/<sub>/<name>.py`, and `scripts/tests/<layer>/<sub>/test_<name>.py` tests `scripts/<sub>/<name>.py`. A layer holds only `conftest.py` and such test files, with no `__init__.py`, and nothing but the two layers sits under `tests/` or `scripts/tests/`. `mise run check:test-files` fails otherwise, so deleting a source file or script orphans its test file loudly.
+- One test file per source file, except those listed under [Stays untested](#stays-untested): `tests/<layer>/<sub>/test_<name>.py` tests `src/pragma_sdk/<sub>/<name>.py`, and `scripts/tests/<layer>/<sub>/test_<name>.py` tests `scripts/<sub>/<name>.py`. A layer holds only `conftest.py` and such test files, with no `__init__.py`, and nothing but the two layers sits under `tests/` or `scripts/tests/`. `mise run check:test-files` fails otherwise, so deleting a source file or script orphans its test file loudly.
 - Every Python script under `scripts/` outside `scripts/tests/` has a test file in at least one layer, with no exemption; `mise run check:test-files` names the missing file of a script without one.
 - Tests are module-level functions; a test file defines no class.
 - Every test has a one-line docstring and no comments, and its name holds no `_and_` or `_or_`.
@@ -44,7 +44,7 @@ The unit run fails past 30 s of wall clock and the integration run past 120 s (`
 
 ## Stays untested
 
-Every source file under `src/pragma_sdk/` without a test file of its own, other than the packages' `__init__.py` files, which only re-export, with the reason and its covering tests. A file that gains a test file leaves this list in the same pull request.
+Every source file under `src/pragma_sdk/` without a test file of its own, other than the packages' `__init__.py` files, which only re-export, with the reason and its covering tests. A file that gains a test file leaves this list in the same pull request. No check enforces this list yet: `mise run check:test-files` checks scripts and orphaned test files only.
 
 * **`declaration/settings.py`:** wiring around pydantic-settings' `BaseSettings`, which owns its one decision: `PRAGMA_PROVIDER_DISTRIBUTION` is required. No test here runs `load_provider_settings`, since setting the variable would patch the environment; the host sets it for every worker and introspection run.
 * **`introspection/__main__.py`:** wiring around `introspection/report.py`, tested in `tests/unit/introspection/test_report.py`. It reads the output path from the command line and the provider from the environment, and writes the report to disk.
